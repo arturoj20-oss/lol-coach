@@ -63,12 +63,14 @@ class DraftCoach extends EventEmitter {
   // Mientras llega uno nuevo se sigue viendo el anterior
   async run(stage = 'manual') {
     const token = this.token;
+    const t0 = Date.now();
     const run = this.current = Symbol();
     this.busy = true;
     this.set({ loading: true, error: null });
     const mine = () => token === this.token && run === this.current;
     try {
       const { text } = await this.ask(stage);
+      log(`coach de seleccion (${stage}): respuesta en ${((Date.now() - t0) / 1000).toFixed(1)} s${mine() ? '' : ', descartada'}`);
       if (mine()) this.set({ loading: false, text, stage, label: STAGES[stage], error: null });
       return { text };
     } catch (e) {
