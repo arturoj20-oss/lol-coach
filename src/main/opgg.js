@@ -101,8 +101,11 @@ async function callTool(name, args) {
   return data;
 }
 
-// Nombre de OP.GG a partir del id de Data Dragon / alias del cliente: MonkeyKing -> MONKEY_KING
+// Nombre de OP.GG a partir del id de Data Dragon / alias del cliente: LeeSin -> LEE_SIN. Con otro
+// nombre, la guia de enfrentamiento y el leaderboard responden vacio
+const OPGG_NAMES = { KogMaw: 'KOGMAW', Nunu: 'NUNU_WILLUMP', RekSai: 'REKSAI', Renata: 'RENATA_GLASC', MonkeyKing: 'WUKONG' };
 function opggName(key) {
+  if (OPGG_NAMES[key]) return OPGG_NAMES[key];
   return key.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase();
 }
 

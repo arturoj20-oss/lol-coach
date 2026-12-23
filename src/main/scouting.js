@@ -147,20 +147,22 @@ class Scouting extends EventEmitter {
         this.riot.matchIds(p.puuid, 20).catch(() => null),
       ]).then(([positions, ids]) => { player.positions = positions; player.recentIds = ids || []; player.puuid = p.puuid; });
       try {
+        // Cada dato por su cuenta: undefined si falla (null = no tiene)
+        const soft = q => q.catch(e => { log(`scouting ${p.riotId}: ${e.message}`); return undefined; });
         const [entries, mastery, top] = await Promise.all([
-          this.riot.league(p.puuid), this.riot.mastery(p.puuid, p.championId), this.riot.topMasteries(p.puuid, 2),
+          soft(this.riot.league(p.puuid)), soft(this.riot.mastery(p.puuid, p.championId)), soft(this.riot.topMasteries(p.puuid, 2)),
         ]);
         const solo = (entries || []).find(e => e.queueType === 'RANKED_SOLO_5x5');
         if (solo) {
           player.rank = { tier: solo.tier, division: solo.rank, lp: solo.leaguePoints, wins: solo.wins, losses: solo.losses };
           player.hotStreak = solo.hotStreak;
         }
-        if (mastery) player.mastery = { level: mastery.championLevel, points: mastery.championPoints };
+        player.mastery = mastery ? { level: mastery.championLevel, points: mastery.championPoints } : mastery;
         // Etiquetas cortas
         const points = mastery?.championPoints || 0;
         if (top?.[0]?.championId === p.championId && points > 2 * (top[1]?.championPoints || 0) && points > 100000) player.tags.push('OTP');
         if (solo?.hotStreak) player.tags.push('En racha');
-        if (points < 10000) player.tags.push('Primera vez con el campeón');
+        if (mastery !== undefined && points < 10000) player.tags.push('Primera vez con el campeón');
         if (solo) {
           const total = solo.wins + solo.losses;
           if (total >= 20 && solo.wins / total >= 0.6) player.tags.push(`${Math.round(solo.wins / total * 100)}% de victorias`);

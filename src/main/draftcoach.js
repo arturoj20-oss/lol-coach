@@ -35,7 +35,8 @@ class DraftCoach extends EventEmitter {
     this.done = new Set();
     this.seen = null;
     this.count = 0;
-    this.since = Date.now();
+    this.stage = null;
+    this.since = Date.now();   // cuando empezo el momento actual (stageOf)
     this.busy = false;
     if (this.state.text || this.state.loading || this.state.error) this.set(empty());
   }
@@ -50,6 +51,8 @@ class DraftCoach extends EventEmitter {
     if (!this.enabled() || this.busy || this.count >= MAX_AUTO) return;
     const stage = stageOf(d);
     if (!stage || this.done.has(stage)) return;
+    // La espera a los datos cuenta desde cada momento: al acabar los baneos hay que recalcular los picks
+    if (stage !== this.stage) { this.stage = stage; this.since = Date.now(); }
     if (!this.ready(stage) && Date.now() - this.since < DATA_WAIT) return;
     // Si te toca elegir y no ha cambiado nada desde el ultimo consejo de picks, vale el que hay
     const seen = JSON.stringify([d.allies.map(a => a.championId), d.enemies.map(e => e.championId), d.bans]);

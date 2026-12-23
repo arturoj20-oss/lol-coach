@@ -67,6 +67,7 @@ class LiveGame extends EventEmitter {
     this.warned = new Set();
     this.csMeter = new CsMeter();
     this.lanesLogged = new Set();
+    this.fails = 0;
     this.hudScale = this.readHudScale();
     this.timer = setInterval(() => this.poll().catch(() => { }), 1000);
   }
@@ -74,17 +75,20 @@ class LiveGame extends EventEmitter {
   // Habilidad a subir con un punto libre, segun lo que YA tienes subido (no la posicion en la lista, que
   // se descuadra en cuanto subes otra): la definitiva si toca (6, 11, 16); si no, la que va por detras
   // de lo que la build tendria a tu nivel; si vas al dia, la de mas prioridad que aun se pueda subir
-  static nextSkill(active, build) {
+  // Elise, Nidalee, Karma y Jayce empiezan con un rango de R gratis (Jayce no la sube); Udyr no tiene definitiva
+  static nextSkill(active, build, championId = null) {
     const level = active?.level || 0;
     const ab = active?.abilities || {};
-    const cur = k => ab[k]?.abilityLevel || 0;
+    const free = [43, 60, 76, 126].includes(championId) ? 1 : 0;
+    const udyr = championId === 77;
+    const cur = k => Math.max(0, (ab[k]?.abilityLevel || 0) - (k === 'R' ? free : 0));
     if (['Q', 'W', 'E', 'R'].reduce((s, k) => s + cur(k), 0) >= level) return null;
-    if ([6, 11, 16].filter(l => l <= level).length > cur('R')) return 'R';
+    if (championId !== 126 && !udyr && [6, 11, 16].filter(l => l <= level).length > cur('R')) return 'R';
     // Rango maximo de una basica a tu nivel: 1 en el 1-2, 2 en el 3-4... hasta 5
     const cap = Math.min(5, Math.ceil(level / 2));
     const can = k => cur(k) < cap;
     const order = (build?.skillOrder || []).slice(0, level);
-    const behind = ['Q', 'W', 'E'].filter(k => can(k) && cur(k) < order.filter(x => x === k).length);
+    const behind = (udyr ? ['Q', 'W', 'E', 'R'] : ['Q', 'W', 'E']).filter(k => can(k) && cur(k) < order.filter(x => x === k).length);
     if (behind.length) return order.find(k => behind.includes(k));
     const priority = build?.skillPriority?.length ? build.skillPriority : [];
     return priority.find(can) || null;
@@ -111,12 +115,20 @@ class LiveGame extends EventEmitter {
   }
 
   async poll() {
+    const timer = this.timer;
     let data;
     try {
       data = await getAllGameData();
     } catch {
-      return;   // todavia en la pantalla de carga
+      // En la pantalla de carga es normal. Con la partida en marcha, el juego se ha cerrado: fuera el overlay
+      if (timer === this.timer && this.state.active && ++this.fails >= 5) {
+        this.state = emptyState();
+        this.emit('change', this.state);
+      }
+      return;
     }
+    if (!timer || timer !== this.timer) return;   // la partida acabo mientras se esperaba la respuesta
+    this.fails = 0;
     if (!data?.activePlayer || !data.gameData) return;
     this.state = this.compute(data);
     this.emit('change', this.state);
@@ -183,6 +195,7 @@ class LiveGame extends EventEmitter {
     const T = this.times();
     const cfg = this.config.get();
     const gameTime = data.gameData.gameTime;
+    const rift = (data.gameData.mapNumber ?? 11) === 11;   // ARAM y Arena no tienen lineas ni objetivos epicos
     const players = data.allPlayers || [];
     const active = data.activePlayer;
     const me = players.find(p => LiveGame.samePlayer(p, active.riotId || active.summonerName)) || players[0];
@@ -199,7 +212,7 @@ class LiveGame extends EventEmitter {
       this.buildProvider(myChampionId).then(b => { this.build = b; }).catch(() => { });
     }
     // Objetivo de CS segun tu campeon y tu posicion (una vez por partida)
-    if (myChampionId && !this.csRequested && this.csProvider) {
+    if (rift && myChampionId && !this.csRequested && this.csProvider) {
       this.csRequested = true;
       this.csProvider(myChampionId, me?.position || '').then(t => { this.csAuto = t; }).catch(() => { });
     }
@@ -293,7 +306,7 @@ class LiveGame extends EventEmitter {
       if (leaveAt && gameTime >= leaveAt) return { ...o, state: 'gone', spawnAt: null };
       return o.spawnAt != null && gameTime >= o.spawnAt ? { ...o, state: 'alive', spawnAt: null } : o;
     };
-    const objectives = [
+    const objectives = (!rift ? [] : [
       { key: 'dragon', label: 'Dragón', ...resolve(dragon) },
       ...(elder ? [{ key: 'elder', label: 'Dragón Ancestral', ...resolve(elder) }] : []),
       { key: 'grubs', label: 'Larvas del vacío', ...resolve(grubs, T.grubsLeave) },
@@ -304,7 +317,7 @@ class LiveGame extends EventEmitter {
         key: `inhib_${i.owner}_${i.lane}`, label: `Inhibidor ${LANE_NAMES[i.lane]}`,
         detail: i.owner === 'ally' ? 'Vuestro' : 'Enemigo', state: 'respawning', spawnAt: i.spawnAt, team: i.owner,
       })),
-    ].map(o => ({ detail: null, team: null, ...o }));
+    ]).map(o => ({ detail: null, team: null, ...o }));
 
     // ---- Aviso 90 s antes de que salga dragon, baron, larvas o heraldo (el overlay no muestra timers) ----
     let notify = null;
@@ -354,14 +367,15 @@ class LiveGame extends EventEmitter {
       const ag = value(a), eg = value(e);
       const ac = this.csOf(a, gameTime), ec = this.csOf(e, gameTime);
       return {
-        position: pos, isMe: a === me,
+        position: rift ? pos : '', isMe: a === me,
         // riotId: para cruzarlo con el scouting (maestria, posicion y premades en el Tab)
         ally: { championId: this.championIdOf(a), gold: ag, cs: ac, riotId: a.riotId || a.summonerName || '' },
         enemy: { championId: this.championIdOf(e), gold: eg, cs: ec, riotId: e.riotId || e.summonerName || '' },
-        diff: ag - eg, csDiff: ac - ec,
+        // Fuera de la Grieta la pareja es solo por orden: no se comparan
+        diff: rift ? ag - eg : null, csDiff: rift ? ac - ec : null,
       };
     }).filter(Boolean);
-    this.logLanes(gameTime, players, lanes, value);
+    if (rift) this.logLanes(gameTime, players, lanes, value);
 
     const csTotal = me ? this.csOf(me, gameTime) : 0;
     // Automatico (por defecto) si hay datos de U.GG; si no, el de Ajustes
@@ -371,7 +385,7 @@ class LiveGame extends EventEmitter {
       target: auto ? auto.perMin : cfg.csTarget || 7, auto,
     };
 
-    const skillToLevel = LiveGame.nextSkill(active, this.build);
+    const skillToLevel = LiveGame.nextSkill(active, this.build, myChampionId);
 
     // El aviso se mantiene unos segundos para que el overlay lo vea aunque se pierda una vuelta
     if (notify) this.lastNotifyAt = gameTime;
@@ -390,7 +404,7 @@ class LiveGame extends EventEmitter {
   // Datos de ejemplo para colocar el overlay ("Probar overlay")
   sample() {
     return {
-      active: true, gameTime: 754, myChampionId: 35,
+      active: true, gameTime: 754, myChampionId: 35, myTeam: 'ORDER',
       objectives: [
         { key: 'dragon', label: 'Dragón', detail: null, state: 'respawning', spawnAt: 814, team: 'ally' },
         { key: 'grubs', label: 'Larvas del vacío', detail: null, state: 'gone', spawnAt: null, team: 'enemy' },

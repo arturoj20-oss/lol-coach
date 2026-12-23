@@ -123,8 +123,8 @@ async function duos(championId) {
   return data;
 }
 
-// Tu enfrentamiento en la seleccion: de los enemigos visibles, el rival de tu linea es el que mas
-// partidas tiene contra tu campeon en ese rol. Devuelve { vs, winRate, games, patch } o null
+// % de un campeon contra otro en un rol (con varios rivales, el que mas partidas tenga). Quien es el rival
+// de linea lo decide Draft.visibleOpponent: aqui basta con 30 partidas. Devuelve { vs, winRate, games, patch } o null
 async function laneMatchup(championId, role, enemyIds) {
   if (!championId || !ROLE_IDS[role] || !enemyIds?.length) return null;
   const m = await matchups(championId);
@@ -168,7 +168,7 @@ async function championBuilds(championId, role, runes) {
     return {
       id: g.keystone, primary_page_id: g.primaryStyle, primary_rune_ids: primary,
       secondary_page_id: g.subStyle, secondary_rune_ids: secondary, stat_mod_ids: shards,
-      play: g.games, win: g.wins,
+      play: g.games, win: g.wins, pagePlay: best[4], pageWin: best[3],
     };
   }).filter(Boolean);
 
@@ -207,6 +207,7 @@ async function uggBuilds(championId, role, dd = {}) {
   if (!u) return null;
   const base = { ...u.base, championId, role };
   return {
+    base,   // respaldo si OP.GG falla (draft.loadBuild)
     patch: u.patch, games: u.base.games, winRate: u.base.winRate, keystones: u.keystones,
     options: tagBuilds(buildsByKeystone(base, u.guide, dd.items || {}), base, 'ugg'),
     spells: u.base.spells, starter: u.base.starter, skillOrder: u.base.skillOrder, skillPriority: u.base.skillPriority,

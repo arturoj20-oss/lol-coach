@@ -144,9 +144,13 @@ const NEUTRAL = /^(receta|nombre|descripci[oó]n|correcci[oó]n|rareza|sustituci
 function direction(before, after) {
   // Descripciones largas con distinto numero de cifras: no se comparan
   if ((before.length > 60 || after.length > 60) && nums(before).length !== nums(after).length) return null;
+  // "120/200/280 (+35 %) => (+40 %)": la nota omite la base; se compara solo la relacion
+  if (after.startsWith('(') && before.indexOf('(') > 0) before = before.slice(before.indexOf('('));
   let c = compareNums(nums(primary(before)), nums(primary(after)));
   if (c === 0 || Number.isNaN(c)) {
-    const full = compareNums(nums(before), nums(after));
+    // Con la base igual, una relacion de mas o de menos es una subida o una bajada (la media enganaria)
+    const a = nums(before), b = nums(after);
+    const full = a.length === b.length ? compareNums(a, b) : c === 0 ? Math.sign(b.length - a.length) : NaN;
     if (c === 0 || !Number.isNaN(full)) c = full;
   }
   return c > 0 ? 'up' : c < 0 ? 'down' : null;
@@ -397,7 +401,7 @@ class NotesParser {
     };
     p.children.forEach(walk);
     if (!plain.join('').replace(/[\s :–-]+/g, '') && findAll(p, c => c.tag === 'strong' || c.tag === 'b').length) return this.strong(p);
-    this.paragraph(clean(textOf(p)));
+    this.paragraph(clean(textOf(p)), p);
   }
 
   image(img, parent) {
@@ -409,15 +413,22 @@ class NotesParser {
     void parent;
   }
 
-  paragraph(t) {
+  paragraph(t, node = { children: [{ text: t }] }) {
     if (!this.section) return void this.intro.push(t);
     if (this.section.kind === 'highlights') return void this.highlights.text.push(t);
     if (this.entry) {
       if (!this.group) this.newGroup('');
-      this.group.changes.push({ stat: null, before: null, after: null, text: oneLine(t), dir: 'change', good: null });
+      const ch = ARROW.test(t) ? parseChange(node) : null;   // cambio escrito como parrafo, no como lista
+      this.pushChange(ch?.before ? ch : { stat: null, before: null, after: null, text: oneLine(t), dir: 'change', good: null });
       return;
     }
     this.section.context = [this.section.context, t].filter(Boolean).join('\n');
+  }
+
+  // "Maná" dentro de una habilidad es su coste: menos es mejor
+  pushChange(ch) {
+    if (ch.good != null && /^man[aá]$/i.test(ch.stat || '') && /^[QWER]\b/.test(this.group.title)) ch.good = ch.dir === 'down';
+    this.group.changes.push(ch);
   }
 
   context(t) {
@@ -439,7 +450,7 @@ class NotesParser {
       if (ch) {
         if (!this.entry) this.newEntry(this.category || this.section?.title || 'General', { implicit: true, isCategory: false });
         if (!this.group) this.newGroup('');
-        this.group.changes.push(ch);
+        this.pushChange(ch);
       }
       for (const sub of li.children.filter(c => LIST_TAGS.has(c.tag))) this.list(sub);
     }

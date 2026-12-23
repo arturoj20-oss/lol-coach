@@ -361,9 +361,10 @@ class OtpBuilds extends EventEmitter {
       const c = this.data.champs[id] ||= { at: 0, candidates: [], mains: [] };
       this.current = id;
       // 1) Candidatos del leaderboard
-      if (!c.at || now - c.at > BOARD_TTL) return this.discover(id, c);
+      // Sin ningun candidato (nombre mal escrito, fallo de OP.GG), se vuelve a mirar al dia siguiente
+      if (!c.at || now - c.at > (c.candidates?.length ? BOARD_TTL : 864e5)) return this.discover(id, c);
       // 2) Partidas pendientes de sus mains
-      const busy = this.mainsOf(id).find(([, p]) => p.queue?.length);
+      const busy = this.mainsOf(id).find(([, p]) => p.queue?.length && !(p.retryAt > now));
       if (busy) return this.fetchBatch(id, ...busy);
       // 3) Faltan mains: se prueba el siguiente candidato
       if (this.mainsOf(id).length < MAINS_PER_CHAMP) {
@@ -371,7 +372,7 @@ class OtpBuilds extends EventEmitter {
         if (next) return this.vet(id, c, next);
       }
       // 4) Partidas nuevas de sus mains cada 3 dias
-      const due = this.mainsOf(id).find(([, p]) => now - (p.refreshedAt || 0) > REFRESH_TTL);
+      const due = this.mainsOf(id).find(([, p]) => now - (p.refreshedAt || 0) > REFRESH_TTL && !(p.retryAt > now));
       if (due) return this.refresh(...due);
     }
     this.current = null;
@@ -382,9 +383,11 @@ class OtpBuilds extends EventEmitter {
   async discover(championId, c) {
     const key = opgg.opggName(this.champions.get(championId).key);
     const list = [];
+    let ok = 0;
     for (const region of REGIONS) {
       try {
         const res = await opgg.callTool('lol_list_champion_leaderboard', { champion: key, region, desired_output_fields: BOARD_FIELDS });
+        ok++;
         for (const e of res?.leaderboard || []) {
           if (e.summoner?.game_name) list.push({ name: e.summoner.game_name, tag: e.summoner.tagline, region, games: e.most_champion_stat?.play || 0 });
         }
@@ -392,6 +395,8 @@ class OtpBuilds extends EventEmitter {
         log(`otp: leaderboard de ${key} en ${region}: ${e.message}`);
       }
     }
+    // Sin red no se da por mirado: otro intento mas tarde
+    if (!ok) throw new Error(`sin leaderboard de ${key}`);
     // Se conserva lo ya probado de cada candidato
     const old = new Map((c.candidates || []).map(x => [`${x.name}#${x.tag}`, x]));
     c.candidates = list.sort((a, b) => b.games - a.games).map(x => ({ ...x, tried: old.get(`${x.name}#${x.tag}`)?.tried || false }));
@@ -405,9 +410,15 @@ class OtpBuilds extends EventEmitter {
   // Comprueba un candidato: existe, juega esta season y sigue activo. Si vale, se apuntan todas sus
   // partidas de la season para descargarlas
   async vet(championId, c, cand) {
-    cand.tried = true;
+    const done = await this.vetOne(championId, c, cand);
+    cand.tried = true;   // solo si no ha fallado la red: un error lo deja para otro intento
+    this.changed.add(championId);
+    return done;
+  }
+
+  async vetOne(championId, c, cand) {
     const [, routing] = PLATFORMS[cand.region];
-    const acc = await this.call(() => this.riot.accountByRiotId(routing, cand.name, cand.tag)).catch(() => null);
+    const acc = await this.call(() => this.riot.accountByRiotId(routing, cand.name, cand.tag));
     if (!acc?.puuid) return true;
     const recent = await this.call(() => this.riot.matchIdsSince(routing, acc.puuid, Math.floor((Date.now() - ACTIVE_DAYS * 864e5) / 1000), 0, 1));
     if (!recent?.length) { log(`otp: ${cand.name}#${cand.tag} no juega desde hace ${ACTIVE_DAYS} días`); return true; }
@@ -444,8 +455,14 @@ class OtpBuilds extends EventEmitter {
     if (!/400/.test(probe.message) || !p.name) throw probe;
     const [gameName, tagLine] = p.name.split('#');
     const acc = await this.call(() => this.riot.accountByRiotId(routing, gameName, tagLine));
-    if (!acc?.puuid) throw new Error(`no se encuentra a ${p.name}`);
+    // Se ha cambiado de nombre: se aplaza un dia para no parar a los demas
+    if (!acc?.puuid) { p.retryAt = Date.now() + 864e5; throw new Error(`no se encuentra a ${p.name}`); }
     return (p.apiPuuid = acc.puuid);
+  }
+
+  // Clave de Riot nueva: los puuid resueltos eran de la anterior
+  resetPuuids() {
+    for (const p of Object.values(this.data.players)) if (p.apiPuuid || p.rechecked) { delete p.apiPuuid; delete p.rechecked; this.changed.add(p.champ); }
   }
 
   // Descarga unas cuantas partidas pendientes de un main
@@ -453,8 +470,19 @@ class OtpBuilds extends EventEmitter {
     const [, routing] = PLATFORMS[p.region];
     const own = await this.keyPuuid(puuid, p);
     for (let n = 0; n < PER_STEP && p.queue.length; n++) {
-      const id = p.queue.shift();
-      const m = await this.call(() => this.riot.matchOn(routing, id)).catch(() => null);
+      // Sale de la cola cuando Riot responde: un corte de red o una clave caducada no pierden partidas
+      const id = p.queue[0];
+      const m = await this.call(() => this.riot.matchOn(routing, id)).catch(e => {
+        if (/Riot API 4\d\d/.test(e.message) && !/429/.test(e.message)) return null;   // esa partida no se puede leer
+        throw e;
+      });
+      // Puuid guardado con otra clave: se resuelve de nuevo (una vez)
+      if (m && own !== puuid && !p.rechecked && !m.info?.participants?.some(x => x.puuid === own)) {
+        delete p.apiPuuid;
+        p.rechecked = true;
+        return true;
+      }
+      p.queue.shift();
       p.fetched = (p.fetched || 0) + 1;
       const rec = summarize(m, own, puuid);
       if (rec && rec.c === p.champ) { this.recordsOf(championId).push(rec); p.onChamp = (p.onChamp || 0) + 1; }
@@ -476,7 +504,10 @@ class OtpBuilds extends EventEmitter {
     const [, routing] = PLATFORMS[p.region];
     const own = await this.keyPuuid(puuid, p);
     const since = Math.floor(((p.refreshedAt || SEASON_START) - 3600e3) / 1000);
-    const ids = await this.call(() => this.riot.matchIdsSince(routing, own, since, 0, 100)) || [];
+    const ids = await this.call(() => this.riot.matchIdsSince(routing, own, since, 0, 100)).catch(e => {
+      if (/Riot API 400/.test(e.message)) delete p.apiPuuid;   // de otra clave: se resuelve en el siguiente intento
+      throw e;
+    }) || [];
     this.changed.add(p.champ);
     const seen = new Set(p.recent || []);
     const fresh = ids.filter(id => !seen.has(id));
@@ -487,26 +518,33 @@ class OtpBuilds extends EventEmitter {
     return true;
   }
 
+  // Los ultimos BUILD_DAYS dias con datos: los que vienen con la app pueden tener semanas
+  lastDay(recs) {
+    return Math.min(Date.now(), recs.reduce((t, r) => Math.max(t, r.t), 0) || Date.now());
+  }
+
   // Estado de un campeon en un rol (para avisar en la interfaz si aun no hay builds)
   summary(championId, role) {
     const c = this.data.champs[championId];
     const mains = this.mainsOf(championId).map(([, p]) => p);
     const recs = this.recordsOf(championId).filter(r => r.r === role);
-    const since = Date.now() - BUILD_DAYS * 864e5;
+    const until = this.lastDay(this.recordsOf(championId));
+    const since = until - BUILD_DAYS * 864e5;
     const pending = this.order().filter(id => !this.isReady(id));
     return {
       state: !c?.at ? 'waiting' : mains.some(p => p.queue?.length) ? 'downloading' : mains.length ? 'ready' : this.isReady(championId) ? 'none' : 'vetting',
       queuePos: Math.max(0, pending.indexOf(championId)) + 1,
       mains: mains.map(p => ({ name: p.name, region: p.region, fetched: p.fetched || 0, season: p.season || 0, onChamp: p.onChamp || 0 })),
       games: recs.filter(r => r.t >= since).length, seasonGames: recs.length, minGames: MIN_GAMES,
+      until, noKey: !this.riot.hasKey(),
       running: this.running && !this.paused,
     };
   }
 
   // Builds de los mains de un campeon en un rol (forma de coherentBuilds); items: objetos de Data Dragon
   options(championId, role, items = {}) {
-    const since = Date.now() - BUILD_DAYS * 864e5;
-    const recs = this.recordsOf(championId).filter(r => r.r === role && r.t >= since);
+    const until = this.lastDay(this.recordsOf(championId));
+    const recs = this.recordsOf(championId).filter(r => r.r === role && r.t >= until - BUILD_DAYS * 864e5);
     if (recs.length < MIN_GAMES) return [];
     // Una build por piedra angular con al menos el 25 % de las partidas (como mucho dos)
     const groups = groupBy(recs, r => r.k[0]);
@@ -628,7 +666,7 @@ function buildOf(recs, items, total, players = {}) {
     support: supportUpgrades(items, bought), supportTop: supportTopOf(items, bought),
     games: recs.length, winRate: wins / recs.length,
     runeGames: recs.length, runeWinRate: wins / recs.length,
-    otp: { players: names.length, names, games: recs.length, share: recs.length / total, matches: matchesOf(recs, players) },
+    otp: { players: names.length, names, until: recs.reduce((t, r) => Math.max(t, r.t), 0), games: recs.length, share: recs.length / total, matches: matchesOf(recs, players) },
   };
 }
 

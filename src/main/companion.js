@@ -82,7 +82,8 @@ class Companion extends EventEmitter {
     this.draftCoach.on('change', s => this.emit('draftCoach', s));
 
     this.recommender.on('change', rows => this.emit('recs', rows));
-    this.draft.on('change', s => { this.emit('draft', s); this.refreshCounterBans(); });
+    this.draft.on('change', s => { this.emit('draft', s); this.refreshRecs(); });
+    this.recommender.on('retry', () => this.refreshCounterBans());
     this.live.on('change', s => this.emit('live', s));
     this.scouting.on('change', s => this.emit('scouting', s));
     this.profile.on('change', s => {
@@ -281,7 +282,9 @@ class Companion extends EventEmitter {
 
   refreshRecs() {
     const ready = this.champions.loaded && !!this.lcu.auth;
-    this.recommender.update(this.config.get().pick, this.recRole(), ready);
+    // En la seleccion, para el campeon que llevas marcado; fuera, para tu preseleccion
+    const id = this.draft.state.active && this.draft.state.myChampionId;
+    this.recommender.update(id ? { id, name: this.champions.name(id) } : this.config.get().pick, this.recRole(), ready);
     this.refreshCounterBans();
   }
 
@@ -315,6 +318,13 @@ class Companion extends EventEmitter {
       const changed = this.profile.identity?.puuid !== identity.puuid;
       this.profile.setIdentity(identity);
       this.config.set({ identity });
+      // Otra cuenta: el historial con el que se puntuan picks y baneos era de la anterior
+      if (changed) {
+        this.prewarmed = false;
+        this.draft.clearPersonal();
+        this.recommender.clearPersonal();
+        this.refreshRecs();
+      }
       if (changed || !this.profile.state.updatedAt) this.profile.refresh();
     } catch (e) {
       log(`cuenta: ${e.message}`);
@@ -362,6 +372,7 @@ class Companion extends EventEmitter {
     if (IN_GAME.includes(phase) && !this.inGame) {
       this.inGame = true;
       this.matchBefore = this.profile.latestMatchId();
+      this.gameSince = Date.now();
       const role = this.draft.state.role;
       this.live.start(championId => this.draft.buildFor(championId, role), (championId, position) => this.csTarget(championId, position || role));
       this.profile.apiPuuid().catch(() => null).then(puuid => this.scouting.start(puuid));
@@ -372,7 +383,7 @@ class Companion extends EventEmitter {
       this.draft.clearPersonal();
       this.recommender.clearPersonal();
       this.refreshRecs();
-      this.profile.afterGame(this.matchBefore);
+      this.profile.afterGame(this.matchBefore, this.gameSince);
     }
   }
 
@@ -387,7 +398,14 @@ class Companion extends EventEmitter {
     let phase;
     try {
       phase = String(await this.lcu.request('GET', '/lol-gameflow/v1/gameflow-phase'));
-    } catch {
+      this.phaseFails = 0;
+    } catch (e) {
+      // Un tiempo de espera suelto (el cliente va cargado) no es un cierre: cortaria la seleccion o la partida
+      this.phaseFails = (this.phaseFails || 0) + 1;
+      const closed = ['ECONNREFUSED', 'ECONNRESET'].includes(e.code);
+      if (this.clientOpen && !closed && this.phaseFails < 5) return;
+      if (this.clientOpen) log(`cliente desconectado: ${e.message}`);
+      this.phaseFails = 0;
       this.lcu.disconnect();
       this.champions.loaded = false;
       this.recommender.reset();
@@ -449,7 +467,8 @@ class Companion extends EventEmitter {
 
     const check = await this.lcu.request('GET', '/lol-matchmaking/v1/ready-check');
     // Si ya se acepto o el jugador la rechazo a mano, no tocamos nada
-    if (check.playerResponse !== 'None') return this.setStatus(`Cola: ${check.playerResponse}`, 'green');
+    if (check.playerResponse === 'Declined') return this.setStatus('Has rechazado la cola', 'red');
+    if (check.playerResponse !== 'None') return this.setStatus('Cola aceptada, esperando a los demás', 'green');
 
     if (!this.readySince) this.readySince = Date.now();
     const remaining = acceptDelay - (Date.now() - this.readySince) / 1000;
@@ -570,10 +589,15 @@ class Companion extends EventEmitter {
   async setSecret(name, value) {
     value = String(value || '').trim();
     try {
-      if (name === 'riot') {
+      if (!value && ['riot', 'anthropic'].includes(name)) {
+        (name === 'riot' ? this.riot : this.coach).removeKey();
+      } else if (name === 'riot') {
         if (!/^RGAPI-/.test(value)) throw new Error('La clave de Riot empieza por RGAPI-');
         await this.riot.validate(value);
         this.riot.saveKey(value);
+        // Los puuid van cifrados por clave: los de la anterior ya no valen
+        this.profile.resetPuuid();
+        this.otp.resetPuuids();
         this.profile.refresh();
       } else if (name === 'anthropic') {
         if (!value.startsWith('sk-ant-')) throw new Error('La clave de Anthropic empieza por sk-ant-');

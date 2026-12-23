@@ -244,7 +244,13 @@ function ChampPicker({ source, placeholder = '(Ninguno)', onChange, label }) {
   input.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown') { e.preventDefault(); if (!el.classList.contains('open')) open(); else highlight(active + 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); highlight(active - 1); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (options[active]) choose(options[active]); input.blur(); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      // Vacio: quitarlo. Sin escribir ni moverse por la lista: dejarlo como estaba
+      if (!input.value.trim()) { if (value) choose(null); }
+      else if ((input.value !== value?.name || active) && options[active]) choose(options[active]);
+      input.blur();
+    }
     else if (e.key === 'Escape') { input.value = value?.name || ''; close(); input.blur(); }
   });
   input.addEventListener('blur', () => {

@@ -102,7 +102,7 @@ function updateOverlay(live) {
   if (!want && overlay.isVisible()) overlay.hide();
   // La tecla Tab solo se mira con el overlay a la vista y el oro por linea o las etiquetas activados
   const o = config.get().overlay;
-  if (want && (o.goldDiff !== false || o.scoutTab !== false)) tab.start(); else tab.stop();
+  if (want && (o.goldDiff !== false || o.cs !== false || o.scoutTab !== false)) tab.start(); else tab.stop();
 }
 
 // Captura del marcador (Tab) para medir su geometria: una por partida, en cache\tab-capture.png.
@@ -205,7 +205,7 @@ function setupIpc() {
     config.set(clean);
     if ('startWithWindows' in clean) applyStartWithWindows(clean.startWithWindows);
     send('config', config.get());
-    if (clean.ban) companion.chosenBan(clean.ban);
+    if ('ban' in clean) companion.chosenBan(clean.ban);   // null: quitado
     if ('pick' in clean || 'role' in clean) companion.refreshRecs();
     if (clean.overlay) updateOverlay(companion.live.state);
     if ('ai' in clean || 'autoDraftCoach' in clean) send('state', companion.state());

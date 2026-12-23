@@ -43,6 +43,10 @@ class RiotApi {
     fs.writeFileSync(this.keyFile, value.trim(), 'utf8');
   }
 
+  removeKey() {
+    fs.rmSync(this.keyFile, { force: true });
+  }
+
   // Espera hasta que haya hueco en los dos limites; las peticiones salen de una en una
   slot() {
     const wait = async () => {
@@ -105,12 +109,17 @@ class RiotApi {
     return this.get(this.platform, `/lol/league/v4/entries/by-puuid/${puuid}`);
   }
 
-  matchIds(puuid, count = 20, start = 0, queue = null) {
-    const q = queue ? `&queue=${queue}` : '';
+  // before: solo partidas anteriores a esa fecha (ms)
+  matchIds(puuid, count = 20, start = 0, queue = null, before = null) {
+    const q = (queue ? `&queue=${queue}` : '') + (before ? `&endTime=${Math.floor(before / 1000)}` : '');
     return this.get(this.routing, `/lol/match/v5/matches/by-puuid/${puuid}/ids?start=${start}&count=${count}${q}`);
   }
 
-  match(id) {
+  // puuid: si la partida guardada no lo tiene (se bajo con otra clave), se descarga otra vez
+  async match(id, puuid = null) {
+    const m = await this.cached('matches', id, () => this.matchOn(this.routing, id));
+    if (!m || !puuid || m.info.participants.some(p => p.puuid === puuid)) return m;
+    fs.rmSync(path.join(this.cacheDir, 'matches', `${id}.json`), { force: true });
     return this.cached('matches', id, () => this.get(this.routing, `/lol/match/v5/matches/${id}`));
   }
 

@@ -4,19 +4,18 @@ const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { log } = require('./log');
-const { ROLE_FROM_POSITION } = require('./util');
+const { ROLE_FROM_POSITION, RIFT_QUEUES: RIFT } = require('./util');
 const opgg = require('./opgg');
 const jungle = require('./jungle');
 const phases = require('./phases');
 
 const QUEUES = {
   400: 'Normal (reclutamiento)', 420: 'Clasificatoria Solo/Duo', 430: 'Normal (a ciegas)', 440: 'Clasificatoria Flexible',
-  450: 'ARAM', 480: 'Partida rápida', 490: 'Partida rápida', 700: 'Clash', 900: 'URF', 1700: 'Arena', 1900: 'URF',
+  450: 'ARAM', 480: 'Partida rápida', 490: 'Partida rápida', 700: 'Clash', 710: 'Clasificatoria de 5', 900: 'URF', 1700: 'Arena', 1750: 'Arena', 1900: 'URF',
   1300: 'Nexus Blitz', 2400: 'ARAM: Caos',
 };
 const TIERS = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'];
 const DIVISIONS = { IV: 0, III: 1, II: 2, I: 3 };
-const RIFT = [400, 420, 430, 440, 480, 490, 700];
 
 // Puntos absolutos para graficar el LP: 400 por tier y 100 por division (Master+ sin divisiones)
 function lpValue(e) {
@@ -89,23 +88,40 @@ class Profile extends EventEmitter {
   lpOf(puuid) {
     const all = this.loadLp();
     const acc = puuid || [...all].reverse().find(h => h.account)?.account;
-    return all.filter(h => !h.account || !acc || h.account === acc);
+    const own = acc ? all.filter(h => h.account === acc) : [];
+    // Un punto sin cuenta a mas de 300 LP del mas cercano tuyo es de otra cuenta (paso en noviembre)
+    const near = h => own.filter(o => o.queue === h.queue).sort((a, b) => Math.abs(a.t - h.t) - Math.abs(b.t - h.t))[0];
+    return all.filter(h => (h.account ? !acc || h.account === acc : Math.abs((near(h)?.value ?? h.value) - h.value) <= 300));
   }
 
   setIdentity(identity) {
-    if (this.identity?.puuid !== identity.puuid) { this.apiPuuidCache = null; this.lpEstimated = null; }
+    const changed = this.identity?.puuid !== identity.puuid;
     this.identity = identity;
+    if (!changed) return;
+    // Otra cuenta: nada de la anterior se queda a la vista
+    this.resetPuuid();
+    this.state = { ...this.state, error: null, updatedAt: null, summoner: null, ranked: [], recent: null, champions: [], roles: [], matches: [] };
+    this.postgame = { loading: false, error: null, analysis: null };
+    this.emitState();
+    this.emit('postgame', this.postgame);
+  }
+
+  // Cuenta o clave nuevas: el puuid de la API y la curva estimada ya no valen
+  resetPuuid() {
+    this.apiPuuidCache = null;
+    this.lpEstimated = null;
   }
 
   // El puuid del cliente no vale para la API de Riot (cada clave tiene los suyos cifrados):
   // se obtiene buscando la cuenta por su Riot ID
   async apiPuuid() {
     if (this.apiPuuidCache) return this.apiPuuidCache;
-    const { gameName, tagLine } = this.identity || {};
+    const who = this.identity;
+    const { gameName, tagLine } = who || {};
     if (!gameName || !tagLine) throw new Error('Abre el cliente de LoL para identificar tu cuenta');
     const account = await this.riot.account(gameName, tagLine);
     if (!account) throw new Error(`No se encuentra la cuenta ${gameName}#${tagLine}`);
-    this.apiPuuidCache = account.puuid;
+    if (this.identity?.puuid === who.puuid) this.apiPuuidCache = account.puuid;
     return account.puuid;
   }
 
@@ -114,8 +130,14 @@ class Profile extends EventEmitter {
   }
 
   refresh() {
-    // Una sola actualizacion a la vez
-    if (!this.refreshing) this.refreshing = this.doRefresh().finally(() => { this.refreshing = null; });
+    // Una sola actualizacion a la vez. Si entre medias cambia la cuenta, se repite con la nueva
+    if (!this.refreshing) {
+      const who = this.identity?.puuid;
+      this.refreshing = this.doRefresh().finally(() => {
+        this.refreshing = null;
+        if (this.identity?.puuid !== who) this.refresh();
+      });
+    }
     return this.refreshing;
   }
 
@@ -130,6 +152,8 @@ class Profile extends EventEmitter {
     }
     this.state = { ...this.state, loading: true, error: null };
     this.emitState();
+    const who = this.identity;
+    const stale = () => this.identity?.puuid !== who.puuid;
     try {
       const puuid = await this.apiPuuid();
       const [entries, ids] = await Promise.all([this.riot.league(puuid), this.riot.matchIds(puuid, 20)]);
@@ -141,13 +165,14 @@ class Profile extends EventEmitter {
       const matches = [];
       for (const id of ids || []) {
         try {
-          const m = await this.riot.match(id);
+          const m = await this.riot.match(id, puuid);
           const s = m && summarize(m, puuid);
           if (s) matches.push(s);
         } catch (e) {
           log(`partida ${id}: ${e.message}`);
         }
       }
+      if (stale()) return;
       this.state = {
         loading: false, error: null, updatedAt: Date.now(),
         summoner: { gameName: this.identity.gameName, tagLine: this.identity.tagLine, level: this.identity.level, profileIconId: this.identity.profileIconId },
@@ -156,9 +181,12 @@ class Profile extends EventEmitter {
       };
       this.emitState();
       // La curva estimada descarga mas partidas: va despues, sin bloquear el resto del perfil
-      this.lpEstimated = await this.estimateLp(puuid, entries || []);
+      const estimated = await this.estimateLp(puuid, entries || []);
+      if (stale()) return;
+      this.lpEstimated = estimated;
       this.state = { ...this.state, lpHistory: this.mergeLp(this.lpOf(puuid), this.lpEstimated) };
     } catch (e) {
+      if (stale()) return;
       this.state = { ...this.state, loading: false, error: e.message };
     }
     this.emitState();
@@ -185,18 +213,18 @@ class Profile extends EventEmitter {
       const queueId = RANKED_QUEUES[entry.queueType];
       if (!queueId) continue;
       try {
-        const ids = await this.riot.matchIds(puuid, 40, 0, queueId) || [];
+        // Punto real desde el que se reconstruye: el primero guardado por la app o el actual
+        const real = saved.filter(h => h.queue === entry.queueType).sort((a, b) => a.t - b.t);
+        const end = real[0] || { t: Date.now(), value: lpValue(entry) };
+        const ids = await this.riot.matchIds(puuid, 40, 0, queueId, end.t) || [];
         const games = [];
         for (const id of ids) {
-          const s = summarize(await this.riot.match(id), puuid);
+          const m = await this.riot.match(id, puuid);
+          const s = m && summarize(m, puuid);
           if (s && !s.remake) games.push({ t: s.endedAt, win: s.win });
         }
         if (!games.length) continue;
         games.sort((a, b) => a.t - b.t);
-
-        // Punto real desde el que se reconstruye: el primero guardado por la app o el actual
-        const real = saved.filter(h => h.queue === entry.queueType).sort((a, b) => a.t - b.t);
-        const end = real[0] || { t: Date.now(), value: lpValue(entry) };
 
         // Calibrar LP por partida con el punto real mas antiguo que deje mas partidas en medio
         let perGame = DEFAULT_LP_PER_GAME;
@@ -284,15 +312,20 @@ class Profile extends EventEmitter {
   }
 
   // Tras una partida: esperar a que la API de Riot tenga la partida nueva (tarda un poco)
-  async afterGame(knownLatest) {
+  // since: cuando se vio empezar; una partida acabada antes es la anterior (app abierta a mitad)
+  async afterGame(knownLatest, since = 0) {
     if (!this.riot.hasKey() || !this.identity?.puuid) return;
+    const who = this.identity.puuid;
     this.postgame = { loading: true, error: null, analysis: this.postgame.analysis };
     this.emit('postgame', this.postgame);
     for (let i = 0; i < 20; i++) {
       await new Promise(r => setTimeout(r, i === 0 ? 15000 : 20000));
+      if (this.identity?.puuid !== who) return;
       try {
-        const [latest] = await this.riot.matchIds(await this.apiPuuid(), 1) || [];
-        if (latest && latest !== knownLatest) {
+        const puuid = await this.apiPuuid();
+        const [latest] = await this.riot.matchIds(puuid, 1) || [];
+        const m = latest && latest !== knownLatest ? await this.riot.match(latest, puuid) : null;
+        if (m && summarize(m, puuid)?.endedAt > since) {
           await this.refresh();
           const analysis = await this.analyze(latest);
           this.postgame = { loading: false, error: null, analysis };
@@ -313,9 +346,10 @@ class Profile extends EventEmitter {
 
   async analyze(matchId) {
     const puuid = await this.apiPuuid();
-    const [match, timeline] = await Promise.all([this.riot.match(matchId), this.riot.timeline(matchId)]);
+    const [match, timeline] = await Promise.all([this.riot.match(matchId, puuid), this.riot.timeline(matchId)]);
     if (!match) throw new Error('Partida no encontrada');
     const summary = summarize(match, puuid);
+    if (!summary) throw new Error('Esta partida no es de la cuenta que tienes abierta');
     const parts = match.info.participants;
     const me = parts.find(p => p.puuid === puuid);
     const opp = parts.find(p => p.teamId !== me.teamId && p.teamPosition && p.teamPosition === me.teamPosition);
@@ -328,18 +362,18 @@ class Profile extends EventEmitter {
     frames.forEach((fr, i) => {
       const a = fr.participantFrames?.[pid];
       const b = oid ? fr.participantFrames?.[oid] : null;
-      if (!a) return;
+      if (!a || !b) return;   // sin rival de linea no hay diferencias
       series.minutes.push(i);
-      series.goldDiff.push(b ? a.totalGold - b.totalGold : 0);
-      series.xpDiff.push(b ? a.xp - b.xp : 0);
-      series.csDiff.push(b ? csOf(a) - csOf(b) : 0);
+      series.goldDiff.push(a.totalGold - b.totalGold);
+      series.xpDiff.push(a.xp - b.xp);
+      series.csDiff.push(csOf(a) - csOf(b));
     });
     const at = min => {
       const fr = frames[min];
       const a = fr?.participantFrames?.[pid];
       if (!a) return null;
       const b = oid ? fr.participantFrames[oid] : null;
-      return { cs: csOf(a), goldDiff: b ? a.totalGold - b.totalGold : 0, xpDiff: b ? a.xp - b.xp : 0 };
+      return { cs: csOf(a), goldDiff: b ? a.totalGold - b.totalGold : null, xpDiff: b ? a.xp - b.xp : null };
     };
 
     const deaths = [];
@@ -354,10 +388,12 @@ class Profile extends EventEmitter {
       }
     }
 
-    // Comparacion con tu media en las ultimas partidas del mismo rol (o todas si hay pocas)
+    // Comparacion con tu media en las ultimas partidas del mismo rol (minimo 5: otro rol no es comparable).
+    // Ni consejos ni comparacion en repeticiones o fuera de la Grieta
+    const usual = !summary.remake && RIFT.includes(summary.queueId);
     const pool = this.state.matches.filter(m => !m.remake && m.matchId !== matchId && RIFT.includes(m.queueId));
     const sameRole = pool.filter(m => m.role === summary.role);
-    const base = sameRole.length >= 5 ? sameRole : pool;
+    const base = usual && sameRole.length >= 5 ? sameRole : [];
     const avg = f => base.length ? base.reduce((s, m) => s + f(m), 0) / base.length : null;
     const mins = summary.durationSec / 60;
     const kdaOf = m => (m.kills + m.assists) / Math.max(1, m.deaths);
@@ -369,7 +405,7 @@ class Profile extends EventEmitter {
       ['Visión/min', round(summary.visionScore / mins, 2), avg(m => m.visionScore / (m.durationSec / 60)), true, 'number'],
       ['Daño/min', Math.round(summary.damage / mins), avg(m => m.damage / (m.durationSec / 60)), true, 'integer'],
     ];
-    const comparison = rows.map(([label, value, a, higherIsBetter, format]) => ({
+    const comparison = (base.length ? rows : []).map(([label, value, a, higherIsBetter, format]) => ({
       label, value, avg: a == null ? null : round(a, 2), format,
       better: a == null ? null : higherIsBetter ? value >= a : value <= a,
     }));
@@ -378,8 +414,8 @@ class Profile extends EventEmitter {
       matchId, summary,
       opponent: opp ? { championId: opp.championId, riotId: `${opp.riotIdGameName}#${opp.riotIdTagline}` } : null,
       ...this.extras(match, timeline, me, opp, summary.role),
-      timeline: series, at10: at(10), at15: at(15), deaths, comparison,
-      tips: Profile.tips(summary, me, at(10), at(15), deaths, comparison, timeline ? jungle.metricsOf(match, timeline, me).gankDeaths : null),
+      timeline: series, at10: at(10), at15: at(15), deaths, comparison, usual,
+      tips: !usual ? [] : Profile.tips(summary, me, at(10), at(15), deaths, comparison, timeline ? jungle.metricsOf(match, timeline, me).gankDeaths : null),
     };
   }
 
@@ -407,7 +443,7 @@ class Profile extends EventEmitter {
       : ganked ? `En ${ganked} participó el jungla rival: pon visión en la entrada de tu línea antes de empujar.` : 'Fueron sin el jungla rival: elige mejor los intercambios.';
     if (early >= 2) tips.push({ severity: 'high', title: 'Mueres pronto', detail: `${early} muertes antes del minuto 10. ${safer}` });
     if (s.deaths >= 8) tips.push({ severity: 'high', title: 'Demasiadas muertes', detail: `${s.deaths} muertes. Cada muerte da oro y tiempo al rival: revisa en el mapa de muertes dónde te pillan.` });
-    if (at15 && at15.goldDiff <= -1000) tips.push({ severity: 'high', title: jg ? 'Por detrás del jungla rival' : 'Pierdes la línea', detail: `Vas ${Math.abs(at15.goldDiff)} de oro por detrás de tu rival al minuto 15.` });
+    if (at15?.goldDiff != null && at15.goldDiff <= -1000) tips.push({ severity: 'high', title: jg ? 'Por detrás del jungla rival' : 'Pierdes la línea', detail: `Vas ${Math.abs(at15.goldDiff)} de oro por detrás de tu rival al minuto 15.` });
     else if (at15 && at15.goldDiff >= 1000) tips.push({ severity: 'low', title: jg ? 'Por delante del jungla rival' : 'Ganas la línea', detail: `+${at15.goldDiff} de oro al minuto 15. Convierte la ventaja en objetivos.` });
     const csRow = cmp('CS/min');
     if (s.role !== 'support' && csRow?.avg && s.csPerMin < csRow.avg * 0.85) tips.push({ severity: 'mid', title: 'Farmeo por debajo de tu media', detail: `${s.csPerMin} CS/min frente a tu media de ${csRow.avg}.` });

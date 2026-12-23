@@ -55,7 +55,7 @@ function phasesOf(timeline, p) {
   const last = frames.length - 1;
   return PHASES.map(({ from, to }) => {
     const end = Math.min(to, last);
-    const a = at(from), b = at(end), mins = end - from;
+    const a = at(from), b = at(end), mins = (frames[end]?.timestamp ?? 0) / 60000 - from;   // el ultimo fotograma no cae en minuto exacto
     if (!a || !b || mins < MIN_PLAYED) return null;
     const out = {
       cs: (b.minionsKilled + b.jungleMinionsKilled - a.minionsKilled - a.jungleMinionsKilled) / mins,

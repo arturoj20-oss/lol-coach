@@ -92,7 +92,7 @@ App.register('settings', {
             <span class="label">Etiquetas del marcador (Tab)</span>
             <p class="muted small set-hint">Para cuadrarlas con tu marcador: entra en el modo práctica, activa «Etiquetas de ejemplo», mantén Tab y mueve los controles hasta que cada etiqueta quede pegada a su fila.</p>
             <label class="check"><input type="checkbox" data-k="overlay.scoutCalibrate"><span>Etiquetas de ejemplo (para calibrar)</span></label>
-            <label class="check"><input type="checkbox" data-k="overlay.scoutSwap"><span>Mi equipo sale a la derecha del marcador</span></label>
+            <label class="check"><input type="checkbox" data-k="overlay.scoutSwap"><span>Intercambiar los lados de las etiquetas</span></label>
             <div class="field set-range"><span class="label">Separación del centro</span>
               <div class="range-row"><input class="range" type="range" min="-400" max="400" step="2" data-k="overlay.scoutX" aria-label="Separación horizontal de las etiquetas"><output class="num" data-out="overlay.scoutX"></output></div></div>
             <div class="field set-range"><span class="label">Altura</span>
@@ -110,7 +110,7 @@ App.register('settings', {
             <div class="seg ai-seg"><button type="button" data-ai="local">Claude local</button><button type="button" data-ai="api">API de Anthropic</button></div>
             <div class="muted small">Consejos en la selección y análisis de partidas. «Claude local» usa tu Claude Code, sin clave.</div></div>
           ${this.keyField('anthropic', 'Anthropic (API)', 'Solo hace falta si eliges «API de Anthropic».', 'sk-ant-...')}
-          <p class="muted small key-note">Las claves se guardan cifradas en este equipo y no se muestran después de guardarlas.</p>
+          <p class="muted small key-note">Las claves se guardan solo en este equipo, sin cifrar, y no se muestran después de guardarlas. Para quitar una, deja el campo vacío y guarda.</p>
         </section>
 
         <section class="card report-card">
@@ -330,6 +330,17 @@ App.register('settings', {
     const btn = $('button', field);
     const msg = $('.key-msg', field);
     const value = input.value.trim();
+    // Vacio: quitar la clave, solo con un segundo clic
+    if (!value) {
+      const has = App.data.state?.keys?.[name];
+      if (!has || this.dropKey !== name) {
+        this.dropKey = has ? name : null;
+        msg.textContent = has ? 'Para quitar la clave guardada, pulsa otra vez.' : 'Escribe la clave antes de guardar.';
+        msg.className = 'key-msg small';
+        return;
+      }
+    }
+    this.dropKey = null;
     btn.disabled = true;
     setHtml(msg, html`<span class="spinner small inline"></span> Comprobando la clave...`);
     msg.className = 'key-msg small';

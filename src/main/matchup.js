@@ -38,14 +38,15 @@ async function guideSide(key, role, vsKey) {
   const d = g?.data || {};
   const side = name => (!name || name === 'EVEN' ? 'even' : name === g.my_champion ? 'me' : name === g.opponent_champion ? 'vs' : 'even');
   const names = POSITION_NAMES[role] || [];
-  const pos = (d.summary?.positions || []).find(p => names.includes(p.name)) || d.summary?.positions?.[0];
+  const pos = (d.summary?.positions || []).find(p => names.includes(p.name));
   return {
     lane: side(d.lane_advantage_champion), soloKill: side(d.lane_solo_kill_advantage_champion),
     style: d.recommended_play_style || null, tip: d.opponent_champion_tip || null,
     counters: d.counters || [],
-    lengths: (d.game_lengths || []).map(x => ({ from: x.game_length, label: LENGTH_LABELS[x.game_length] || `${x.game_length}+`, rate: x.rate })),
-    winRate: pos?.stats?.win_rate ?? d.summary?.average_stats?.win_rate ?? null,
-    tier: pos?.stats?.tier_data?.tier ?? d.summary?.average_stats?.tier ?? null,
+    lengths: (d.game_lengths || []).filter(x => x.rate != null).map(x => ({ from: x.game_length, label: LENGTH_LABELS[x.game_length] || `${x.game_length}+`, rate: x.rate })),
+    // Sin datos en ese rol, nada: las otras posiciones y average_stats son de otras lineas
+    winRate: pos?.stats?.win_rate ?? null,
+    tier: pos?.stats?.tier_data?.tier ?? null,
   };
 }
 

@@ -131,8 +131,9 @@ const Overlay = {
     const edge = (SCOREBOARD.HALF_W + SCOREBOARD.GAP) * u + (Number(o.scoutX) || 0);
     const rowH = SCOREBOARD.ROW_H * u + (Number(o.scoutRow) || 0);
     const y0 = window.innerHeight / 2 + SCOREBOARD.ROW0_Y * u + (Number(o.scoutY) || 0);
-    // Tu equipo a la izquierda salvo que se intercambien los lados en Ajustes
-    const allyLeft = !o.scoutSwap;
+    // El marcador pone siempre al equipo azul (ORDER) a la izquierda y al rojo a la derecha (captura del
+    // 23/12 jugando en rojo). scoutSwap lo invierte a mano
+    const allyLeft = (this.live.myTeam !== 'CHAOS') !== !!o.scoutSwap;
     box.style.setProperty('--u', u);
 
     const rows = calibrate && !(players.length && lanes.length)
@@ -163,10 +164,12 @@ const Overlay = {
     if (!p) return { pts: '—', lvl: '—', line: '', cls: 'muted' };
     const groupColor = p.group ? GROUP_COLORS[team][(p.group - 1) % 2] : null;
     if (p.hidden) return { pts: '—', lvl: '—', line: 'Perfil oculto', cls: 'muted', groupColor };
+    // undefined: la consulta fallo (null es que no tiene maestria con el campeon)
+    const known = p.mastery !== undefined;
     const points = p.mastery?.points || 0;
-    const pts = points >= 1e6 ? `${fmt.dec(points / 1e6, 1)} M` : points >= 1000 ? `${Math.round(points / 1000)} k` : String(points);
-    const lvl = p.mastery?.level ?? 0;
-    if (points < FIRST_TIME) return { pts, lvl, line: '✕ Primera vez', cls: 'loss', groupColor };
+    const pts = !known ? '—' : points >= 1e6 ? `${fmt.dec(points / 1e6, 1)} M` : points >= 1000 ? `${Math.round(points / 1000)} k` : String(points);
+    const lvl = known ? p.mastery?.level ?? 0 : '—';
+    if (known && points < FIRST_TIME) return { pts, lvl, line: '✕ Primera vez', cls: 'loss', groupColor };
     const pos = p.positions;
     if (!pos?.games) return { pts, lvl, line: '', cls: 'muted', groupColor };
     const usual = Object.entries(pos.counts).sort((a, b) => b[1] - a[1])[0][0];
@@ -184,7 +187,7 @@ const Overlay = {
     const box = $('#tabgold');
     const o = this.opts();
     const lanes = this.live?.lanes || [];
-    const show = this.tabDown && this.visible() && o.goldDiff !== false && lanes.length > 0;
+    const show = this.tabDown && this.visible() && (o.goldDiff !== false || o.cs !== false) && lanes.length > 0;
     box.hidden = !show;
     if (!show) return;
     box.style.setProperty('--tab-y', `${Number(o.tabOffsetY) || 0}px`);
@@ -195,11 +198,11 @@ const Overlay = {
     const g = this.live.gold;
     const cs = o.cs !== false && this.live.cs;
     setHtml(box, html`<div class="ov-tab-totals">
-      ${g ? html`<div class="ov-tab-total"><span class="ov-label">Equipo</span>${diff(g.diff)}</div>` : ''}
+      ${g && o.goldDiff !== false ? html`<div class="ov-tab-total"><span class="ov-label">Equipo</span>${diff(g.diff)}</div>` : ''}
       ${cs ? html`<div class="ov-tab-total"><span class="ov-label">Tu CS</span><b class="${cs.perMin >= cs.target ? 'win' : 'loss'}">~${cs.total} <small>${fmt.dec(cs.perMin)}/min</small></b></div>` : ''}
       </div>
-      ${lanes.map(l => html`<div class="ov-lane ${l.isMe ? 'me' : ''}" data-tip="${POS_LABEL[l.position] || ''}">
-        ${icon('champ', l.ally.championId, { size: 30, tip: false })}<span class="ov-lane-d">${diff(l.diff)}${l.csDiff != null ? csDiff(l.csDiff) : ''}</span>${icon('champ', l.enemy.championId, { size: 30, tip: false, cls: 'enemy' })}
+      ${lanes.filter(l => l.diff != null).map(l => html`<div class="ov-lane ${l.isMe ? 'me' : ''}" data-tip="${POS_LABEL[l.position] || ''}">
+        ${icon('champ', l.ally.championId, { size: 30, tip: false })}<span class="ov-lane-d">${o.goldDiff !== false ? diff(l.diff) : ''}${o.cs !== false && l.csDiff != null ? csDiff(l.csDiff) : ''}</span>${icon('champ', l.enemy.championId, { size: 30, tip: false, cls: 'enemy' })}
       </div>`)}`);
   },
 

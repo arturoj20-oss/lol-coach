@@ -43,16 +43,16 @@ window.api.action(name, args)     // Promise<any>, ver "Acciones"
 window.api.window(cmd)            // 'minimize' | 'close' (cerrar = esconder en la bandeja)
 ```
 
-`Snapshot` = `{ config, state, champions, recs, draft, scouting, live, profile, postgame }`
-(cada clave con la misma forma que su canal). Los canales son esos mismos nombres, mas `tab`
+`Snapshot` = `{ config, state, champions, recs, draft, scouting, live, profile, postgame, training, draftCoach }`
+(cada clave con la misma forma que su canal). Los canales son esos mismos nombres, mas `otp` (datos nuevos de mains) y `tab`
 (solo el overlay): `true`/`false` mientras el jugador mantiene Tab en el juego. El proceso principal
 lo lee con GetAsyncKeyState de user32 (via `koffi`) cada 50 ms sin capturar la tecla, y solo con el
-overlay visible y `overlay.goldDiff` activo.
+overlay visible y `overlay.goldDiff`, `overlay.cs` o `overlay.scoutTab` activos. Un canal nuevo se declara
+en `main.js`, `preload.js` y `app.js`: `npm run check` lo comprueba.
 
-**Overlay:** HUD lateral compacto (objetivos y una fila con CS/min, siguiente objeto y habilidad),
-avisos, franja de oro por linea centrada encima del marcador del juego **solo con Tab pulsado**
-(`live.lanes`, desplazable con `overlay.tabOffsetY`) y timers de campamento como numero flotante sin
-fondo encima de cada campamento del minimapa. Necesita el juego en «Sin bordes» o «Ventana» (en
+**Overlay:** flecha sobre la habilidad a subir, avisos, franja de oro por linea centrada encima del marcador del juego **solo con Tab pulsado**
+(`live.lanes`, desplazable con `overlay.tabOffsetY`) y etiquetas de maestria, posicion y premades a
+los lados del marcador (`renderScout`; el equipo azul, `live.myTeam === 'ORDER'`, sale a la izquierda). Necesita el juego en «Sin bordes» o «Ventana» (en
 pantalla completa Windows no deja dibujar encima); mientras se ve, el proceso principal lo vuelve a
 poner encima cada 2 s sin quitar el foco al juego.
 
@@ -95,8 +95,7 @@ poner encima cada 2 s sin quitar el foco al juego.
   otpBuilds: true,  // builds OTP (state.otp: { running, otps, champions, games, scanned, total }; opciones con source 'otp' y otp: { players, games, share })
   overlay: {
     enabled: true,
-    objectives: true, goldDiff: true, nextItem: true, skillOrder: true, cs: true,
-    notifyBefore: 60,                                    // s de aviso antes de que salga un objetivo (0 = sin aviso)
+    objectives: true, goldDiff: true, skillOrder: true, cs: true,
     sound: true,
     side: 'right',                                       // 'left' | 'right'
     scale: 1,                                            // 0.8..1.4
@@ -218,7 +217,7 @@ una sinergia = explorar ese campeón en esa línea.
 }
 ```
 
-### `live` (en partida; lo usan la vista "Partida" y el overlay)
+### `live` (en partida; lo usa el overlay)
 ```js
 {
   active: true,
@@ -240,7 +239,6 @@ una sinergia = explorar ese campeón en esa línea.
     diff: 650,
   }],
   cs: { total: 98, perMin: 7.8, target: 7 },
-  nextItem: { id: 6653, name: 'Tormento de Liandry' } | null,
   skillToLevel: 'E' | null,                          // si tienes un punto de habilidad sin gastar
   camps: {                                           // campamentos de tu lado leidos del minimapa (null si no se lee)
     status: 'Calibrando los campamentos' | null,
@@ -300,7 +298,7 @@ llamada. `refresh` vuelve a descargar. Sin conexion usa la ultima guardada (`off
 {
   version: '26.21', url, title: 'Notas de la versión 26.21', date: '2026-10-20T18:00:00.000Z', description,
   intro: 'texto de los diseñadores', authors: ['Austin "Riot wroadie" Wright'],
-  highlights: { image, text: ['...'] } | null,   // la imagen es de cmsassets (la CSP no la deja pintar)
+  highlights: { image, text: ['...'] } | null,   // la imagen es de cmsassets (la CSP la permite)
   sections: [{
     id: 'champions', title: 'Campeones', context: '',
     kind: 'champions' | 'items' | 'runes' | 'systems' | 'modes' | 'other',   // la de mitad de version va como champions
@@ -340,8 +338,7 @@ llamada. `refresh` vuelve a descargar. Sin conexion usa la ultima guardada (`off
    "Importar", tarjeta "Coach IA" con boton "Pedir consejo" (`askDraftCoach`), baneos recomendados (`recs`)
    y los ajustes rapidos de pick/ban (campeon, bloquear, rol).
    Fuera de la seleccion: muestra los ajustes de pick/ban y un aviso de que se activa en la seleccion.
-3. **Partida**: durante la carga, el scouting de los 10 jugadores; en partida, timers de objetivos,
-   oro, CS, siguiente objeto y eventos. Fuera de partida, un estado vacio.
+3. **Entrenar**: foco, objetivos, tramos, evolucion, campeones, rutas y plan con IA (`trainingReport`).
 4. **Historial**: lista de partidas (`profile.matches`); al abrir una, su `MatchAnalysis` (graficas de
    diferencia de oro/XP/CS contra el rival, comparacion con tu media, consejos, mapa de muertes) y boton
    "Analizar con IA" (`askCoach`, desactivado si `state.ai.ready` es false).
@@ -354,7 +351,7 @@ llamada. `refresh` vuelve a descargar. Sin conexion usa la ultima guardada (`off
 6. **Ajustes**: todo `config`, claves (`setSecret`), via del coach con IA (`config.ai`), boton "Probar overlay".
 
 Al terminar una partida, la app cambia sola a Historial con el `postgame` nuevo.
-La app cambia sola a Seleccion al entrar en la seleccion y a Partida al empezar la carga.
+La app cambia sola a Seleccion al entrar en la seleccion.
 
 ### Builds completas (`draft.build.options` y `championStats.options`)
 `games`/`winRate`: en U.GG, los de la página de runas; en OP.GG, los del núcleo. `runeGames`/`runeWinRate` y `coreGames`/`coreWinRate` dan cada parte por separado.

@@ -455,3 +455,4 @@
 .sel-ai .ai-text h4:first-child { margin-top: 0; }
 
 .bp-hstat { margin-left: 6px; color: var(--text-muted); font-weight: 400; }
+.tier-badge.t0 { background: var(--accent-2); color: var(--on-accent-2); }

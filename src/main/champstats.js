@@ -25,7 +25,9 @@ class ChampStats {
     // Sin linea: la principal del campeon segun OP.GG
     if (!ROLES.includes(role)) role = await opgg.mainPosition(c.key).catch(() => null) || 'mid';
     const data = await opgg.championAnalysis(c.key, role);
-    const avg = data.summary?.average_stats || {};
+    // Cifras de la linea: average_stats de championAnalysis es el del campeon en todas sus lineas
+    const meta = await opgg.laneMeta(role).catch(() => []);
+    const row = meta.find(m => this.champions.idFromEnglish(m.champion) === championId);
 
     const counter = list => (list || []).map(x => ({
       championId: x.champion_id, games: x.play,
@@ -47,7 +49,6 @@ class ChampStats {
     let guide = null, vs = manual ? vsId : null;
     try {
       if (!vs) {
-        const meta = await opgg.laneMeta(role);
         vs = meta.map(m => ({ id: this.champions.idFromEnglish(m.champion), pick: m.pick_rate || 0 }))
           .filter(x => x.id && x.id !== championId).sort((a, b) => b.pick - a.pick)[0]?.id || null;
       }
@@ -65,8 +66,9 @@ class ChampStats {
     return {
       championId, role,
       stats: {
-        winRate: avg.win_rate ?? null, pickRate: avg.pick_rate ?? null, banRate: avg.ban_rate ?? null,
-        tier: avg.tier ?? null, rank: avg.rank ?? null,
+        // Fuera de la lista de la linea en OP.GG: solo el % de U.GG en esa linea, con su fuente
+        winRate: row?.win_rate ?? uggData?.winRate ?? null, source: row ? 'OP.GG' : 'U.GG', inMeta: !!row,
+        pickRate: row?.pick_rate ?? null, banRate: row?.ban_rate ?? null, tier: row?.tier ?? null, rank: row?.rank ?? null,
       },
       damageType: data.damage_type || this.champions.get(championId)?.damage || null,
       counters: { strong: counter(data.strong_counters), weak: counter(data.weak_counters) },

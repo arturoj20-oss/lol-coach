@@ -72,6 +72,8 @@ function objectives(timeline, pid) {
   for (const ev of events) {
     const key = ev.type === 'ELITE_MONSTER_KILL' && OBJECTIVES[ev.monsterType];
     if (!key) continue;
+    // Equipo 300: nadie lo mato (el Heraldo que se va solo a las 19:45)
+    if (ev.killerTeamId && ev.killerTeamId !== 100 && ev.killerTeamId !== 200) continue;
     const t = ev.timestamp / 1000;
     const ally = ev.killerTeamId ? ev.killerTeamId === teamId : (ev.killerId <= 5 ? 100 : 200) === teamId;
     const took = ev.killerId === pid || !!ev.assistingParticipantIds?.includes(pid);

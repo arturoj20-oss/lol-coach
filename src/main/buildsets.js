@@ -5,7 +5,8 @@
 
 // Tipo de dano de cada piedra angular: 'ap', 'ad', 'tank' o 'any' (vale para cualquiera)
 const KEYSTONE_KIND = {
-  8005: 'ad', 8008: 'ad', 8021: 'ad', 8010: 'ad', 9923: 'ad',     // Precision + Lluvia de cuchillas
+  // Ataque intensificado, Compas letal y Conquistador dan dano adaptable: tambien las usan los AP (Lillia, Swain, Sylas)
+  8005: 'any', 8008: 'any', 8010: 'any', 8021: 'ad', 9923: 'ad',   // Precision + Lluvia de cuchillas
   8112: 'any', 8128: 'any', 8124: 'ad',                             // Electrocutar, Cosecha oscura, Depredador
   8214: 'ap', 8229: 'ap',                                           // Aery, Cometa arcano
   8230: 'any',                                                      // Tension del saqueador de tormentas (antes Irrupcion de fase)
@@ -204,7 +205,8 @@ function buildsByKeystone(base, guide, items, max = 4) {
     if (!opt) return null;
     // Varias runas comparten el nucleo mas jugado: sus partidas son las de la pagina, no las de los objetos
     const winRate = page.play ? page.win / page.play : null;
-    return { ...opt, games: page.play, winRate, runeGames: page.play, runeWinRate: winRate };
+    // La fila suma todas las paginas con esa piedra angular y ese arbol secundario; las runas, solo la que se ensena
+    return { ...opt, games: page.play, winRate, runeGames: page.pagePlay ?? page.play, runeWinRate: page.pagePlay ? page.pageWin / page.pagePlay : winRate };
   }).filter(Boolean);
 }
 

@@ -749,6 +749,9 @@
             canSearch: ![420, 440, 400].includes(q.id), positions: [420, 440, 400].includes(q.id) ? { first: 'UNSELECTED', second: 'UNSELECTED' } : null, searching: null } });
           return true;
         }
+        case 'invitation': case 'searchQueue': await delay(300); return true;
+        case 'reportPreview': return 'LoL Coach (simulador)';
+        case 'sendReport': await delay(500); return true;
         case 'setPositions': {
           const positions = { first: args.first, second: args.first === 'FILL' ? 'UNSELECTED' : args.second };
           setState({ lobby: { ...db.state.lobby, positions, canSearch: positions.first === 'FILL' || (positions.first !== 'UNSELECTED' && positions.second !== 'UNSELECTED') } });

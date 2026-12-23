@@ -200,7 +200,10 @@ App.register('history', {
     if (profile?.error && !list.length) return setHtml(box, emptyState({ glyph: 'warn', title: 'Error', text: profile.error, error: true, action: html`<button class="btn small" data-act="refresh">Reintentar</button>` }));
     if (!list.length) return setHtml(box, emptyState({ glyph: 'scroll', title: 'Sin partidas', text: 'Tus partidas recientes aparecerán aquí.' }));
     const scroll = box.scrollTop;
-    setHtml(box, list.map(m => {
+    const pg = App.data.postgame;
+    const wait = pg?.loading ? html`<div class="ai-loading"><span class="spinner small"></span><span>Esperando a que Riot publique la última partida...</span></div>`
+      : pg?.error ? html`<div class="notice warn">${raw(SVG.warn)}<span class="grow">${pg.error}</span><button class="btn small" data-act="refresh">Reintentar</button></div>` : '';
+    setHtml(box, html`${wait}${list.map(m => {
       const res = m.remake ? 'remake' : m.win ? 'w' : 'l';
       return html`<button class="match ${res} ${m.matchId === this.selected ? 'sel' : ''}" data-act="open" data-id="${m.matchId}" role="option" aria-selected="${m.matchId === this.selected}" data-tip="${m.queue} · ${fmt.clock(m.durationSec)} · ${fmt.dateTime(m.endedAt)}">
         ${icon('champ', m.championId, { size: 40, tip: false })}
@@ -210,7 +213,7 @@ App.register('history', {
         </span>
         <span class="match-side num"><span>${m.cs} CS</span><span class="muted">${fmt.ago(m.endedAt)}</span></span>
       </button>`;
-    }));
+    })}`);
     box.scrollTop = scroll;
   },
 
@@ -233,7 +236,7 @@ App.register('history', {
     // El primer consejo sale abierto la primera vez que se ve la partida
     if (a.tips?.length && !this.tipsSeen.has(id)) { this.tipsSeen.add(id); Expand.open.add(`${id}-tip-0`); }
     const at = (label, d) => d ? html`<div class="at-block"><div class="label">${label}</div>
-      <div class="at-stats num"><span><b class="hi">${d.cs}</b> CS</span><span class="${d.goldDiff >= 0 ? 'win' : 'loss'}"><b>${fmt.signed(d.goldDiff)}</b> oro</span><span class="${d.xpDiff >= 0 ? 'win' : 'loss'}"><b>${fmt.signed(d.xpDiff)}</b> XP</span></div></div>` : '';
+      <div class="at-stats num"><span><b class="hi">${d.cs}</b> CS</span>${d.goldDiff == null ? '' : html`<span class="${d.goldDiff >= 0 ? 'win' : 'loss'}"><b>${fmt.signed(d.goldDiff)}</b> oro</span><span class="${d.xpDiff >= 0 ? 'win' : 'loss'}"><b>${fmt.signed(d.xpDiff)}</b> XP</span>`}</div></div>` : '';
     const aiState = this.ai.get(id);
     const ai = App.data.state?.ai || {};
     const hasKey = !!ai.ready;
@@ -266,7 +269,7 @@ App.register('history', {
       <div class="card">
         <div class="card-head"><h2>Contra tu rival de línea</h2><span class="sub">${a.opponent ? `vs ${Dd.champName(a.opponent.championId)}` : ''}</span><span class="spacer"></span>
           <div class="seg">${Object.entries(kinds).map(([k, [label]]) => html`<button class="${this.chartKind === k ? 'on' : ''}" data-act="chart" data-k="${k}">${label}</button>`)}</div></div>
-        ${tl?.minutes?.length ? html`<div class="chart-box diff" id="diffChart"></div>` : html`<p class="muted">Sin línea temporal para esta partida.</p>`}
+        ${tl?.minutes?.length ? html`<div class="chart-box diff" id="diffChart"></div>` : html`<p class="muted">${a.opponent ? 'Sin línea temporal para esta partida.' : 'Sin rival de línea en esta partida.'}</p>`}
       </div>
 
       ${phasesBlock(a, this.phase)}
@@ -275,8 +278,8 @@ App.register('history', {
 
       <div class="hist-grid">
         <div class="card">
-          <div class="card-head"><h2>Comparado con tu media</h2></div>
-          ${a.comparison?.length ? html`<div class="cmp-list">${a.comparison.map(compareBar)}</div>` : html`<p class="muted">Sin datos.</p>`}
+          <div class="card-head"><h2>Comparado con tu media</h2>${a.comparison?.length ? html`<span class="sub">en ${roleName(s.role).toLowerCase()}</span>` : ''}</div>
+          ${a.comparison?.length ? html`<div class="cmp-list">${a.comparison.map(compareBar)}</div>` : html`<p class="muted">${a.usual === false ? 'No se compara: no es una partida completa de la Grieta.' : 'Hacen falta 5 partidas recientes en esta línea.'}</p>`}
         </div>
         <div class="card">
           <div class="card-head"><h2>Mapa de muertes</h2><span class="spacer"></span><span class="sub num">${a.deaths?.length || 0} ${a.deaths?.length === 1 ? 'muerte' : 'muertes'}</span></div>
@@ -291,7 +294,7 @@ App.register('history', {
           return html`<div class="xp tip ${t.severity} ${xpOpen(k)}">
             <button class="xp-head tip-head" data-expand="${k}" aria-expanded="${xpExpanded(k)}"><span class="tag tip-sev">${t.severity === 'high' ? 'Importante' : t.severity === 'mid' ? 'A mejorar' : 'Detalle'}</span><span class="tip-title">${t.title}</span><span class="xp-chev">${raw(SVG.chevron)}</span></button>
             <div class="xp-body"><div><div class="tip-detail">${t.detail}</div></div></div></div>`;
-        })}</div>` : html`<p class="muted">Nada que destacar: buena partida.</p>`}
+        })}</div>` : html`<p class="muted">${a.usual === false ? 'Sin consejos para este tipo de partida.' : 'Nada que destacar: buena partida.'}</p>`}
       </div>
 
       <div class="card ai-card">

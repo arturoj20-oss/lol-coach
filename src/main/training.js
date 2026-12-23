@@ -10,7 +10,7 @@ const { ROLE_FROM_POSITION } = require('./util');
 const jungle = require('./jungle');
 const phases = require('./phases');
 
-const VERSION = 2;              // subirlo al cambiar lo que se guarda de cada partida
+const VERSION = 3;              // subirlo al cambiar lo que se guarda de cada partida
 const MAX_GAMES = 120;          // ultimas clasificatorias que se analizan (Solo/Duo y Flexible)
 const MIN_SECONDS = 900;        // las mas cortas no dicen nada del juego medio
 const MIN_GAMES = 10;           // por debajo no se sacan conclusiones
@@ -219,11 +219,12 @@ class Training extends EventEmitter {
       for (const [i, id] of pending.entries()) {
         await this.quiet();
         try {
-          const match = await this.riot.match(id);
+          const match = await this.riot.match(id, puuid);
           const useful = match && match.info.gameDuration >= MIN_SECONDS;
-          const row = useful ? rowOf(match, await this.riot.timeline(id), puuid) : null;
+          const timeline = useful ? await this.riot.timeline(id) : null;
+          const row = useful ? rowOf(match, timeline, puuid) : null;
           if (row) this.data.games[id] = row;
-          else skipped.add(id);
+          else if (match && (!useful || timeline)) skipped.add(id);   // sin publicar aun: se reintenta otro dia
         } catch (e) {
           failed++;
           log(`entrenamiento ${id}: ${e.message}`);

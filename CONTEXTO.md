@@ -114,7 +114,7 @@ Fuentes de datos: LCU, Live Client Data (`127.0.0.1:2999`), Riot API, MCP públi
 - 01/11: **publicada la v1.2.5** (aviso al abrir y «Instalar y reiniciar»). Instalador local en `dist\LoL Coach Setup 1.2.5.exe`, idéntico al publicado (mismo SHA-512).
 - **Hecho el 01/11 (v1.2.6, sin probar en partida):** etiquetas de **maestría, posición y premades** a los lados del marcador, **siempre que se mantiene Tab** (decisión del usuario: no solo los 10 primeros segundos; sin cuenta atrás).
   - Código: `overlay.js` (`renderScout`, `scoutInfo`, constantes `SCOREBOARD`), `scouting.js` (`recentPositions`, `markPremades`, `sampleScouting`). `live.js` añade `riotId` a cada línea y `myTeam`.
-  - La geometría del marcador (`SCOREBOARD`) es **estimada**, sin captura. Se cuadra en Ajustes con `overlay.scoutX/scoutY/scoutRow`, «Mi equipo sale a la derecha» (`scoutSwap`) y «Etiquetas de ejemplo» (`scoutCalibrate`, para el modo práctica, donde no hay scouting). Cuando haya una captura del usuario, medir y fijar los valores por defecto.
+  - La geometría del marcador (`SCOREBOARD`) está medida (03/11). Se cuadra en Ajustes con `overlay.scoutX/scoutY/scoutRow`, «Intercambiar los lados» (`scoutSwap`) y «Etiquetas de ejemplo» (`scoutCalibrate`, para el modo práctica, donde no hay scouting). Cuando haya una captura del usuario, medir y fijar los valores por defecto.
   - «Probar overlay» manda un scouting de ejemplo: se ve manteniendo Tab.
   - Detalle del diseño aprobado:
   - Diseño: https://claude.ai/artifact/Ho1T2CV3cLk41aoM2exXAG
@@ -181,4 +181,13 @@ Fuentes de datos: LCU, Live Client Data (`127.0.0.1:2999`), Riot API, MCP públi
 - 23/12: **publicada la v1.2.17** (CS del Tab, sinergia de dúo, Entrenar, coach automático y baneos por línea). Todo lo marcado hoy como «sin publicar» va en ella; sigue sin probar en una selección ni en una partida reales.
 - 23/12, **fallo de la 1.2.17** (visto en una selección real): el consejo del coach no salía. Claude respondía, pero faltaban `training` y `draftCoach` en los canales de `preload.js` (el simulador no usa `preload.js`). Arreglado en main, sin publicar. Ahora `log.txt` apunta cada consejo y su tiempo, y la consola avisa si se usa un canal sin declarar.
 - 23/12, **% de las builds de U.GG** (queja del usuario: dos runas con las mismas partidas), sin publicar: salían las cifras del núcleo de objetos, igual para varias runas. Ahora cada fila usa las de su página de runas (Shaco, Cosecha oscura: 48 % en 7.881, antes 55 % en 6.474) y el detalle separa runas y objetos. En OP.GG la fila sigue siendo la del núcleo, porque sus builds se distinguen por los objetos.
+- 23/12, **revisión completa del código** (petición del usuario, antes de la 1.2.18), sin publicar. Probado con datos reales, simulaciones y la app aislada; no en una partida ni una selección reales. Lo principal:
+  - **Marcador:** el equipo azul sale siempre a la izquierda y el rojo a la derecha (captura del 23/12 jugando en rojo). Las etiquetas salían cambiadas en rojo; `scoutSwap` ahora solo invierte los lados.
+  - **Explorador:** tier y % de la línea elegida (`laneMeta`), no los generales; si OP.GG no lista el campeón ahí, % de U.GG y aviso.
+  - **Selección:** se conserva la build elegida al revelarse enemigos; si OP.GG falla, salen las de U.GG; los baneos «contra X» son del campeón marcado; el tier 0 (OP) de OP.GG ya no cuenta como «sin tier».
+  - **Cambio de cuenta o de clave:** no se mezclan perfil, historial ni LP. Un punto de LP sin cuenta a más de 300 del más cercano se ignora (`lp-history.json` no se toca).
+  - **Post-partida:** sin consejos ni comparación en repeticiones o fuera de la Grieta; la comparación pide 5 partidas del mismo rol; los objetivos que se van solos (equipo 300) no cuentan. `training.VERSION` = 3: Entrenar se recalcula una vez.
+  - **Overlay:** en ARAM y Arena no salen objetivos ni diferencias de línea. Se limpia si el juego se cierra.
+  - **Mains:** un corte de red o una clave caducada ya no pierde partidas; los últimos 30 días cuentan desde el último dato (los incluidos en la app son de finales de octubre).
+  - `npm run check` compara canales y acciones entre la interfaz y el proceso principal; `release.ps1` no publica si falla.
 - **Revisar con el parche 27.1** (previsto hacia el 07/01/2027): tiempos de campamentos y objetivos (`objectives.js`) y si la primera limpieza sigue leyéndose igual (`jungle.js`).

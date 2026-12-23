@@ -14,6 +14,10 @@ if (git tag --list "v$version") { throw "La v$version ya existe: sube la version
 if (-not (Test-Path 'src\main\report-webhook.txt')) { throw 'Falta src\main\report-webhook.txt (URL del webhook de Discord para los reportes).' }
 if (-not (Test-Path 'src\main\installs-webhook.txt')) { throw 'Falta src\main\installs-webhook.txt (URL del webhook de Discord para los avisos de instalacion).' }
 
+# Canales y acciones declarados en los dos lados (en la 1.2.17 faltaba un canal y el coach no salia)
+node scripts/check-ui.js
+if ($LASTEXITCODE) { throw 'La interfaz y el proceso principal no coinciden.' }
+
 $token = gh auth token
 if (-not $token) { throw 'No hay sesion de GitHub: ejecuta gh auth login.' }
 $env:GH_TOKEN = $token

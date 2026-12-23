@@ -17,7 +17,7 @@ const PATCH_FOLDED = new Set(['modes', 'other']);
 const patchNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 App.register('patch', {
-  channels: [],
+  channels: ['profile'],
   data: null,
   loading: false,
   error: null,
@@ -41,11 +41,18 @@ App.register('patch', {
     this.render();
   },
 
-  update() { },
+  // Tus campeones han cambiado (carga el perfil u otra cuenta): se rehace lo que se destaca
+  update() {
+    const p = App.data.profile;
+    const pool = p?.updatedAt ? JSON.stringify([p.summoner?.gameName, (p.champions || []).slice(0, 8).map(c => c.championId)]) : null;
+    if (!pool || pool === this.pool) return;
+    this.pool = pool;
+    if (this.data && !this.loading) this.load(false);
+  },
 
-  // Se carga la primera vez que se abre la pestana
+  // Al abrir la pestana, si no hay notas o tienen mas de 3 h (la app pasa dias en la bandeja)
   show() {
-    if (!this.data && !this.loading) this.load(false);
+    if (!this.loading && (!this.data || Date.now() - this.loadedAt > 3 * 3600e3)) this.load(false);
   },
 
   load(refresh) {
@@ -56,6 +63,7 @@ App.register('patch', {
       .then(d => {
         const first = !this.data || this.data.version !== d.version;
         this.data = d;
+        this.loadedAt = Date.now();
         if (first) this.folded = new Set((d.sections || []).filter(s => PATCH_FOLDED.has(s.kind)).map(s => s.id));
       })
       .catch(err => { this.error = err?.message || 'No se pudieron cargar las notas del parche'; })
@@ -202,7 +210,7 @@ App.register('patch', {
     const stats = kinds.map(k => {
       const entries = d.sections.filter(s => s.kind === k).flatMap(s => s.entries);
       const c = v => entries.filter(e => e.verdict === v).length;
-      return { k, total: entries.length, buff: c('buff'), nerf: c('nerf'), adjust: c('adjust') + c('new') };
+      return { k, total: entries.length, buff: c('buff'), nerf: c('nerf'), adjust: c('adjust'), fresh: c('new') };
     }).filter(s => s.total);
     const fy = d.forYou || { champions: [] };
     const changed = fy.champions.filter(c => c.changed);
@@ -216,6 +224,7 @@ App.register('patch', {
             ${s.buff ? html`<button class="pn-count up" data-act="stat" data-kind="${s.k}" data-v="buff"><b class="num">${s.buff}</b> ${s.buff === 1 ? 'mejora' : 'mejoras'}</button>` : ''}
             ${s.nerf ? html`<button class="pn-count down" data-act="stat" data-kind="${s.k}" data-v="nerf"><b class="num">${s.nerf}</b> ${s.nerf === 1 ? 'empeora' : 'empeoran'}</button>` : ''}
             ${s.adjust ? html`<button class="pn-count" data-act="stat" data-kind="${s.k}" data-v="adjust"><b class="num">${s.adjust}</b> ${s.adjust === 1 ? 'ajuste' : 'ajustes'}</button>` : ''}
+            ${s.fresh ? html`<button class="pn-count" data-act="stat" data-kind="${s.k}" data-v="new"><b class="num">${s.fresh}</b> ${s.fresh === 1 ? 'nuevo' : 'nuevos'}</button>` : ''}
           </div>
         </div>`)}
       </div>
@@ -252,7 +261,7 @@ App.register('patch', {
       </div>
       <div class="seg seg-sm" aria-label="Veredicto">
         <button data-act="verdict" data-v="all" class="${f.verdict === 'all' ? 'on' : ''}">Todos</button>
-        ${['buff', 'nerf', 'adjust'].map(v => html`<button data-act="verdict" data-v="${v}" class="${f.verdict === v ? 'on' : ''}">${PATCH_VERDICT[v].plural}</button>`)}
+        ${['buff', 'nerf', 'adjust', 'new'].map(v => html`<button data-act="verdict" data-v="${v}" class="${f.verdict === v ? 'on' : ''}">${PATCH_VERDICT[v].plural}</button>`)}
       </div>
       <label class="switch pn-switch ${hasMine ? '' : 'off'}" data-tip="${hasMine ? 'Muestra solo los cambios de tus campeones más jugados' : 'Ninguno de tus campeones más jugados cambia en esta versión'}">
         <input type="checkbox" data-filter="mine" ${f.mine ? 'checked' : ''} ${hasMine ? '' : 'disabled'}><span>Solo mis campeones</span></label>`);

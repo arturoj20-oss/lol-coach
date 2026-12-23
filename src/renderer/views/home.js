@@ -183,7 +183,7 @@ App.register('home', {
       body = html`<div class="notice warn">${raw(SVG.key.replace('viewBox="0 0 64 64"', 'viewBox="0 0 64 64" width="18" height="18"'))}
         <span class="grow">Añade tu clave de Riot para ver tu rango, LP e historial.</span>
         <button class="btn small" data-act="settings">Ajustes</button></div>`;
-    } else if (profile?.loading && !profile.ranked) {
+    } else if (profile?.loading && !profile.updatedAt) {
       body = html`<div class="rank-list">${[0, 1].map(() => html`<div class="rank-row"><span class="skel rank-skel"></span><span class="skel line-skel"></span></div>`)}</div>`;
     } else if (profile?.error) {
       body = html`<div class="notice error">${raw(SVG.warn)}<span class="grow">${profile.error}</span><button class="btn small" data-act="refresh">Reintentar</button></div>`;

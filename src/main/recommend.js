@@ -5,6 +5,7 @@
 const { EventEmitter } = require('events');
 const opgg = require('./opgg');
 const ugg = require('./ugg');
+const { RIFT_QUEUES } = require('./util');
 
 const ROLE_NAMES = { top: 'top', jungle: 'jungla', mid: 'mid', adc: 'ADC', support: 'support' };
 const COUNTER_TITLE = 'Contra tu pick y tu equipo:';
@@ -12,16 +13,12 @@ const MIN_GAMES = 150;   // partidas minimas de un enfrentamiento en U.GG para t
 const GLOBAL_TITLE = 'Baneo recomendado (winrate global):';
 const MINE_TITLE = 'Baneo recomendado para ti:';
 
-// Grieta del Invocador: reclutamiento, clasificatorias, a ciegas, partida rapida
-const RIFT_QUEUES = [400, 420, 430, 440, 480, 490];
-
 class Recommender extends EventEmitter {
   constructor(lcu, champions) {
     super();
     this.lcu = lcu;
     this.champions = champions;
     this.key = null;
-    this.globalCache = new Map();    // "id|rol" -> Promise
     this.personalCache = new Map();  // id -> Promise
     this.counterKey = null;
     this.rows = {
@@ -47,7 +44,10 @@ class Recommender extends EventEmitter {
       if (!ROLE_NAMES[role]) role = await opgg.mainPosition(this.champions.get(champId)?.key).catch(() => '') || '';
       if (!ROLE_NAMES[role]) throw new Error('no se sabe tu rol');
       const members = [{ id: champId, role, w: 1, me: true }, ...team.map(a => ({ id: a.championId, role: a.position, w: 0.5 }))];
-      const lists = await Promise.all(members.map(m => ugg.matchups(m.id).then(x => x.roles[m.role] || {}).catch(() => ({}))));
+      // Si falla el tuyo, es un error; si falla el de un aliado, se sigue sin el y se reintenta mas tarde
+      let missing = false;
+      const lists = await Promise.all(members.map(m => ugg.matchups(m.id).then(x => x.roles[m.role] || {})
+        .catch(e => { if (m.me) throw e; missing = true; return {}; })));
       const skip = new Set([champId, ...team.map(a => a.championId), ...exclude]);
       const threats = new Map();
       members.forEach((m, i) => {
@@ -76,16 +76,29 @@ class Recommender extends EventEmitter {
       if (this.counterKey !== key) return;
       const who = team.length ? `${this.champions.name(champId)} y tu equipo` : this.champions.name(champId);
       this.setRow('counter', `Contra ${who} (${ROLE_NAMES[role]}, % de derrotas, U.GG):`, items, 'Sin counters claros en U.GG');
+      if (missing) this.retryCounter(key);
     } catch (e) {
       if (this.counterKey !== key) return;
-      this.counterKey = null;
       this.setRow('counter', COUNTER_TITLE, null, `U.GG: ${e.message}`);
+      this.retryCounter(key);
     }
+  }
+
+  // Fallo de red: se repite la misma consulta al minuto, si sigue haciendo falta (evento 'retry')
+  retryCounter(key) {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => {
+      if (this.counterKey !== key) return;
+      this.counterKey = null;
+      this.emit('retry');
+    }, 60000);
+    this.retryTimer.unref?.();
   }
 
   // Al cerrarse el cliente, repetir la consulta cuando vuelva
   reset() {
     this.key = null;
+    this.personalCache.clear();
   }
 
   // Tras jugar una partida, volver a leer el historial
@@ -126,12 +139,13 @@ class Recommender extends EventEmitter {
 
     minePromise.then(mine => {
       if (this.key !== key) return;
-      if (mine.error) return this.setRow('mine', MINE_TITLE, null, mine.error);
+      // El fallo no se guarda: se vuelve a leer la proxima vez
+      if (mine.error) { this.personalCache.delete(champId); return this.setRow('mine', MINE_TITLE, null, mine.error); }
       const items = mine.top.map(t => ({
         id: t.id, name: this.champions.name(t.id), text: `${t.losses}/${t.games}`,
         tip: `Con ${pick.name} has perdido ${t.losses} de ${t.games} partidas contra ${this.champions.name(t.id)}`,
       }));
-      this.setRow('mine', `Para ti (derrotas/partidas, ${mine.played} partidas con él):`, items, 'Pocas partidas para recomendar');
+      this.setRow('mine', `Para ti con ${pick.name} (derrotas/partidas, ${mine.played} partidas con él):`, items, 'Pocas partidas para recomendar');
     });
 
     // Sin rol elegido ni asignado: el que mas juegas con el campeon (de tu historial) y,
@@ -142,20 +156,15 @@ class Recommender extends EventEmitter {
       if (this.key !== key) return;
       position = mine.position || '';
     }
-    const gkey = `${champId}|${position}`;
-    if (!this.globalCache.has(gkey)) this.globalCache.set(gkey, this.global(champId, position));
-    const res = await this.globalCache.get(gkey);
+    const res = await this.global(champId, position);   // opgg.js ya guarda la respuesta 12 h
     if (this.key !== key) return;
-    if (res.error) {
-      this.globalCache.delete(gkey);   // reintentar la proxima vez
-      return this.setRow('global', GLOBAL_TITLE, null, res.error);
-    }
+    if (res.error) return this.setRow('global', GLOBAL_TITLE, null, res.error);
     const items = res.top.map(t => ({
       id: t.id, name: this.champions.name(t.id), text: `${Math.round(t.wr * 100)}%`,
       // wr es el winrate del rival contra tu campeon, es decir, cuanto pierdes tu
       tip: `${pick.name} pierde el ${(t.wr * 100).toFixed(1)}% de sus partidas contra ${this.champions.name(t.id)} (${t.games} partidas en OP.GG)`,
     }));
-    this.setRow('global', `Global (${ROLE_NAMES[res.position]}, % de derrotas, OP.GG):`, items, 'Sin datos suficientes en OP.GG');
+    this.setRow('global', `Contra ${pick.name} (${ROLE_NAMES[res.position]}, % de derrotas, OP.GG):`, items, 'Sin datos suficientes en OP.GG');
   }
 
   async global(champId, position) {

@@ -4,13 +4,13 @@ const { EventEmitter } = require('events');
 const fs = require('fs');
 const path = require('path');
 const opgg = require('./opgg');
-const { coherentBuilds, MIN_GUIDE_GAMES, tagBuilds, mergeBuilds, enemyContext, itemLayout, supportStarter, supportUpgrades } = require('./buildsets');
+const { coherentBuilds, MIN_GUIDE_GAMES, tagBuilds, mergeBuilds, buildSig, enemyContext, itemLayout, supportStarter, supportUpgrades } = require('./buildsets');
 const ugg = require('./ugg');
 const { matchupCheck } = require('./matchup');
 const { log } = require('./log');
 const { mapLimit, pct, ROLE_FROM_POSITION, ROLE_NAMES, RIFT_QUEUES, laneToRole } = require('./util');
 
-const TIER_BONUS = { 1: 1.5, 2: 0.75, 3: 0, 4: -0.5, 5: -1 };
+const TIER_BONUS = { 0: 2, 1: 1.5, 2: 0.75, 3: 0, 4: -0.5, 5: -1 };
 const FLASH = 4;
 const MAX_PICKS = 8;
 // Tu historial en el rol: partidas virtuales al 50 % para el winrate (una victoria suelta no dispara
@@ -123,7 +123,7 @@ function emptyState() {
     matchup: null,   // { vs, winRate, games, patch }: tu campeon contra tu rival de linea (U.GG)
     matchupCheck: null,   // comparativa y consejos del enfrentamiento (matchup.js)
     imported: { runes: null, spells: null, items: null, message: '' },
-    loading: false, error: null,
+    loading: false, buildLoading: false, error: null,
   };
 }
 
@@ -205,6 +205,8 @@ class Draft extends EventEmitter {
     this.computing = false;
     this.dirty = false;
     this.importedFor = null;
+    this.importedRole = null;
+    this.chosenFor = null;   // campeon cuya build ha elegido el usuario con un clic
     this.lastItemSet = null;   // JSON del ultimo set escrito (para no repetir el mismo)
     this.importQueue = Promise.resolve();   // las importaciones van de una en una
     this.itemTimer = null;
@@ -220,6 +222,8 @@ class Draft extends EventEmitter {
     this.signature = null;
     this.buildKey = null;
     this.importedFor = null;
+    this.importedRole = null;
+    this.chosenFor = null;
     this.lastItemSet = null;
     clearTimeout(this.itemTimer);
     this.itemTimer = null;
@@ -246,6 +250,7 @@ class Draft extends EventEmitter {
   async personalStats() {
     if (this.personal && Date.now() - this.personal.at < 10 * 60 * 1000) return this.personal.stats;
     const stats = new Map();
+    let at = Date.now();
     try {
       const list = await this.lcu.request('GET',
         '/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=100', undefined, 20000);
@@ -265,8 +270,9 @@ class Draft extends EventEmitter {
       }
     } catch (e) {
       log(`historial para el draft: ${e.message}`);
+      at -= 9.5 * 60 * 1000;   // vacio por un fallo: se reintenta en 30 s
     }
-    this.personal = { at: Date.now(), stats };
+    this.personal = { at, stats };
     return stats;
   }
 
@@ -274,8 +280,8 @@ class Draft extends EventEmitter {
   async pool(role, max = 8) {
     return [...(await this.personalStats()).entries()]
       .filter(([, s]) => s.roles[role])
-      .sort((a, b) => b[1].games - a[1].games).slice(0, max)
-      .map(([championId, s]) => ({ championId, games: s.games, wins: s.wins }));
+      .sort((a, b) => b[1].roles[role] - a[1].roles[role]).slice(0, max)
+      .map(([championId, s]) => ({ championId, games: s.roles[role], wins: s.roleWins[role] || 0 }));
   }
 
   // Rol mas jugado en tu historial
@@ -330,7 +336,10 @@ class Draft extends EventEmitter {
     }
     // Las alternativas dependen del rival, asi que la build se recarga al revelarse enemigos
     const enemyIds = enemies.map(e => e.championId).filter(id => id > 0);
-    if (!myChampionId) { this.state.matchup = null; this.state.matchupCheck = null; }
+    // El % y los consejos son de un campeon y un rol: con otro, fuera hasta que lleguen los suyos
+    const { matchup: mu, matchupCheck: mc } = this.state;
+    if (mu && (mu.me !== myChampionId || mu.role !== role)) this.state.matchup = null;
+    if (mc && (mc.me !== myChampionId || mc.role !== role)) this.state.matchupCheck = null;
     const buildKey = `${myChampionId}|${role}|${enemyIds.join(',')}`;
     if (myChampionId && buildKey !== this.buildKey) {
       this.buildKey = buildKey;
@@ -344,31 +353,58 @@ class Draft extends EventEmitter {
     if (locked && this.state.build?.championId === myChampionId && this.importedFor !== myChampionId &&
         (autoImport.runes || autoImport.spells || autoImport.items)) {
       this.importedFor = myChampionId;
+      this.importedRole = this.state.build.role;
       this.importBuild({ runes: autoImport.runes, spells: autoImport.spells, items: autoImport.items, auto: true }).catch(e => log(`importar: ${e.message}`));
     }
+    // Cambio de linea con un companero despues de bloquear: el set de la tienda es el de la anterior
+    if (locked && autoImport.items && this.importedFor === myChampionId && this.state.build?.championId === myChampionId &&
+        this.state.build.role === role && this.importedRole !== role) {
+      this.importedRole = role;
+      this.scheduleItemReimport();
+    }
     this.emitState();
+  }
+
+  // Lista nueva de builds: conserva la que elegiste o ya se importo aunque no venga (se anade al final);
+  // si no la tocaste, la primera. Devuelve [opciones, indice]
+  keepChoice(options, prev, championId) {
+    if (!prev || (this.chosenFor !== championId && this.importedFor !== championId)) return [options, 0];
+    let i = optionIndex(options, prev.key);
+    if (i < 0) i = options.findIndex(o => buildSig(o) === buildSig(prev));
+    if (i >= 0) return [options, i];
+    return [[...options, prev.kept ? prev : { ...prev, kept: true, label: `${prev.label} · la que elegiste` }], options.length];
   }
 
   async loadBuild(championId, role, enemyIds = [], token = this.buildKey) {
     const key = this.champions.get(championId)?.key;
     if (!key) return;
+    this.state.buildLoading = true;
     // U.GG en paralelo (segunda fuente de builds); su fallo no impide la build de OP.GG
     const uggP = ugg.uggBuilds(championId, role, this.champions.ddragon || {})
       .catch(e => { log(`builds U.GG de ${key}: ${e.message}`); return null; });
     try {
-      const data = await opgg.championAnalysis(key, role);
+      // Sin OP.GG, la build base es la de U.GG
+      let build = null, opggOk = true;
+      try {
+        build = buildFrom(await opgg.championAnalysis(key, role), championId, role);
+      } catch (e) {
+        const base = (await uggP)?.base;
+        if (!base) throw e;
+        log(`build de ${key}: OP.GG: ${e.message}; se usa la de U.GG`);
+        build = { ...base };
+        opggOk = false;
+      }
       if (this.buildKey !== token) return;
-      const build = buildFrom(data, championId, role);
       // Builds coherentes con la guia contra tu rival de linea (o el mas jugado del rol si aun no se ve)
       let guide = null;
       try {
         const vs = await this.laneOpponent(role, enemyIds, championId);
-        if (vs) { guide = await opgg.matchupGuide(key, role, this.champions.get(vs).key); build.vs = vs; }
+        if (vs) { guide = await opgg.matchupGuide(key, role, this.champions.get(vs).key); build.vs = vs; build.vsGuess = !enemyIds.includes(vs); }
       } catch (e) {
         log(`alternativas de ${key}: ${e.message}`);
       }
       if (this.buildKey !== token) return;
-      const opggOptions = tagBuilds(coherentBuilds(build, guide, this.champions.ddragon?.items || {}, MIN_GUIDE_GAMES), build, 'opgg');
+      const opggOptions = opggOk ? tagBuilds(coherentBuilds(build, guide, this.champions.ddragon?.items || {}, MIN_GUIDE_GAMES), build, 'opgg') : [];
       // Builds de OTP (Challenger y Gran Maestro) si hay partidas suficientes; si no, se piden para la proxima
       this.otp?.prioritize([championId], true);
       const otpOptions = this.otp ? tagBuilds(this.otp.options(championId, role, this.champions.ddragon?.items || {}), build, 'otp') : [];
@@ -383,12 +419,9 @@ class Draft extends EventEmitter {
       if (u === late) uggP.then(x => this.appendBuilds(x, token));
       // Grupos de objetos que pide el equipo enemigo (mucho dano magico, fisico, tanques)
       build.enemyFlags = enemyContext(enemyIds, this.champions);
-      // Se conserva lo elegido si solo cambia el rival (la misma build si sigue en la lista)
-      const same = this.state.build?.championId === championId;
-      const prevKey = same ? this.state.build.options?.[this.state.choice]?.key : null;
-      const byKey = optionIndex(build.options, prevKey);
-      const keep = byKey >= 0 ? byKey : same ? this.state.choice : 0;
-      this.state.choice = Math.max(0, Math.min(Number(keep) || 0, build.options.length - 1));
+      const old = this.state.build;
+      const prev = old?.championId === championId && old.role === role ? old.options?.[this.state.choice] : null;
+      [build.options, this.state.choice] = this.keepChoice(build.options, prev, championId);
       const prevFlags = this.state.build?.championId === championId ? (this.state.build.enemyFlags || []).join() : null;
       this.state.build = applyChoice(build, this.state.choice);
       // Ya importado al bloquear y se han revelado enemigos que cambian lo recomendado: se actualiza
@@ -400,8 +433,13 @@ class Draft extends EventEmitter {
       }
     } catch (e) {
       log(`build de ${key}: ${e.message}`);
-      if (this.buildKey === token) this.state.build = null;
+      if (this.buildKey === token) {
+        this.state.build = null;
+        // Sin ninguna fuente: se repite en 10 s (update la vuelve a pedir)
+        setTimeout(() => { if (this.buildKey === token) this.buildKey = null; }, 10000);
+      }
     }
+    if (this.buildKey === token) this.state.buildLoading = false;
     this.emitState();
   }
 
@@ -421,13 +459,12 @@ class Draft extends EventEmitter {
   refreshOtp(championId) {
     const b = this.state.build;
     if (!this.otp || !b || b.championId !== championId) return;
-    const prevKey = b.options?.[this.state.choice]?.key;
+    const prev = b.options?.[this.state.choice];
     const others = (b.options || []).filter(o => o.source !== 'otp').map(o => ({ ...o, sources: (o.sources || []).filter(s => s !== 'otp'), otp: undefined }));
     const otpOptions = tagBuilds(this.otp.options(championId, b.role, this.champions.ddragon?.items || {}), b, 'otp');
-    const options = mergeBuilds(others, otpOptions);
-    const idx = optionIndex(options, prevKey);
-    this.state.choice = idx >= 0 ? idx : 0;
-    this.state.build = { ...b, options, otpInfo: this.otp.summary(championId, b.role) };
+    let options;
+    [options, this.state.choice] = this.keepChoice(mergeBuilds(others, otpOptions), prev, championId);
+    this.state.build = applyChoice({ ...b, options, otpInfo: this.otp.summary(championId, b.role) }, this.state.choice);
     this.emitState();
   }
 
@@ -443,9 +480,12 @@ class Draft extends EventEmitter {
 
   // % de victorias de tu campeon contra tu rival de linea (U.GG, Esmeralda+), si ya se ve
   async loadMatchup(championId, role, enemyIds, token) {
+    // Un solo rival de linea para el %, la tarjeta y las builds: sin uno claro no se ensena nada
+    const vs = await this.visibleOpponent(role, enemyIds);
     let matchup = null;
     try {
-      matchup = await ugg.laneMatchup(championId, role, enemyIds);
+      const m = vs && await ugg.laneMatchup(championId, role, [vs]);
+      if (m) matchup = { me: championId, role, ...m };
     } catch (e) {
       log(`enfrentamiento: ${e.message}`);
     }
@@ -455,7 +495,6 @@ class Draft extends EventEmitter {
     // Chequeo comparativo y consejos contra tu rival de linea (solo si ya se ve)
     let check = null;
     try {
-      const vs = matchup?.vs || await this.visibleOpponent(role, enemyIds);
       if (vs) check = await matchupCheck(this.champions, championId, vs, role, matchup, this.otp);
     } catch (e) {
       log(`chequeo del enfrentamiento: ${e.message}`);
@@ -481,7 +520,8 @@ class Draft extends EventEmitter {
     const rate = id => meta.find(m => idOf(m) === id)?.role_rate ?? 0;
     const seen = enemyIds.map(id => ({ id, r: rate(id) })).sort((a, b) => b.r - a.r)[0];
     if (seen && seen.r > 0.2) return seen.id;
-    const top = meta.map(m => ({ id: idOf(m), pick: m.pick_rate || 0 })).filter(x => x.id && x.id !== myId).sort((a, b) => b.pick - a.pick)[0];
+    const banned = new Set([...this.state.bans.ally, ...this.state.bans.enemy]);
+    const top = meta.map(m => ({ id: idOf(m), pick: m.pick_rate || 0 })).filter(x => x.id && x.id !== myId && !banned.has(x.id)).sort((a, b) => b.pick - a.pick)[0];
     return top?.id || null;
   }
 
@@ -491,6 +531,7 @@ class Draft extends EventEmitter {
     const b = this.state.build;
     if (!b?.options?.[index]) throw new Error('Esa build no está disponible');
     this.state.choice = index;
+    this.chosenFor = b.championId;
     this.state.build = applyChoice(b, index);
     this.emitState();
     await this.importBuild(this.state.locked ? { runes: true, items: true } : { runes: true });
@@ -611,7 +652,7 @@ class Draft extends EventEmitter {
       const metaWinRate = m?.win_rate ?? null;
       if (metaWinRate != null) {
         const v = (metaWinRate - 0.5) * 100 + (TIER_BONUS[tier] || 0);
-        add(v, tier && tier <= 2 ? `Tier ${tier} en ${ROLE_NAMES[role]} (${pct(metaWinRate)} de victorias)` : null);
+        add(v, tier != null && tier <= 2 ? `Tier ${tier} en ${ROLE_NAMES[role]} (${pct(metaWinRate)} de victorias)` : null);
       } else if (meta.length) {
         add(-OFF_ROLE, `Poco jugado en ${ROLE_NAMES[role]}`);
       }
@@ -663,8 +704,10 @@ class Draft extends EventEmitter {
         if (duo && a === duo && duoRows) continue;
         const syn = a.position && data.synergies?.[a.position]?.find(x => x.synergy_champion_id === a.championId);
         if (!syn) continue;
-        const v = (syn.win_rate - 0.5) * 50;
-        add(v, v >= 1 ? `Buena sinergia con ${C.name(a.championId)} (${pct(syn.win_rate)})` : null);
+        // Muestra corta (a veces una sola partida): se acerca al % del campeon en el rol, como en el duo
+        const g = syn.play || 0;
+        const v = (shrink([syn.win_rate * g, g], metaWinRate ?? 0.5) - 0.5) * 50;
+        add(v, v >= 1 ? `Buena sinergia con ${C.name(a.championId)} (${pct(syn.win_rate)} en ${g.toLocaleString('es-ES')} partidas)` : null);
       }
 
       // Equilibrio de dano del equipo
@@ -677,7 +720,7 @@ class Draft extends EventEmitter {
       if (counterSum >= 1.5) tags.push('Counter');
       if (counterSum <= -1.5) tags.push('Riesgo');
       if (rg >= 3) tags.push('Tu pool');
-      if (tier && tier <= 2) tags.push('Meta');
+      if (tier != null && tier <= 2) tags.push('Meta');
       if (reasons.some(r => r.text.startsWith('Buena sinergia'))) tags.push('Sinergia');
 
       return {

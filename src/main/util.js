@@ -23,8 +23,8 @@ const ROLE_FROM_POSITION = {
 };
 const ROLE_NAMES = { top: 'top', jungle: 'jungla', mid: 'mid', adc: 'ADC', support: 'support' };
 
-// Grieta del Invocador: reclutamiento, clasificatorias, a ciegas, partida rapida
-const RIFT_QUEUES = [400, 420, 430, 440, 480, 490];
+// Grieta del Invocador: reclutamiento, clasificatorias, a ciegas, partida rapida, Clash y clasificatoria de 5
+const RIFT_QUEUES = [400, 420, 430, 440, 480, 490, 700, 710];
 
 // Rol de una partida del historial del cliente (participante con timeline.lane / role)
 function laneToRole(timeline) {

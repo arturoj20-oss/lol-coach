@@ -82,6 +82,10 @@ class Coach {
     fs.writeFileSync(this.keyFile, value.trim(), 'utf8');
   }
 
+  removeKey() {
+    fs.rmSync(this.keyFile, { force: true });
+  }
+
   status() {
     const mode = this.config.get().ai === 'api' ? 'api' : 'local';
     const local = this.local.available();
@@ -170,21 +174,25 @@ class Coach {
     if (!draft?.active) throw new Error('No estás en la selección de campeones');
     const name = id => (id > 0 ? this.champions.name(id) || String(id) : null);
     const role = r => ROLE_NAMES[r] || r || 'desconocido';
+    // Por si la lista de picks aun no se ha recalculado: fuera los ya baneados o elegidos
+    const gone = new Set([...draft.bans.ally, ...draft.bans.enemy, ...draft.enemies.map(e => e.championId), ...draft.allies.filter(a => !a.isMe).map(a => a.championId)]);
+    const matchup = draft.matchup?.me === draft.myChampionId ? draft.matchup : null;
     const input = {
       fase: stage === 'final' ? 'todo elegido: céntrate en el plan'
         : stage === 'ban' || draft.turn === 'ban' ? 'baneos (te toca banear)' : draft.turn === 'pick' ? 'picks (te toca elegir)' : draft.phase || 'selección',
       tu_rol: role(draft.role),
       tu_campeon: name(draft.myChampionId), bloqueado: draft.locked,
-      tu_enfrentamiento: draft.matchup ? { rival: name(draft.matchup.vs), victorias: `${Math.round(draft.matchup.winRate * 1000) / 10}%`, partidas: draft.matchup.games, fuente: 'U.GG Esmeralda+' } : null,
+      tu_enfrentamiento: matchup ? { rival: name(matchup.vs), victorias: `${Math.round(matchup.winRate * 1000) / 10}%`, partidas: matchup.games, fuente: 'U.GG Esmeralda+' } : null,
       aliados: draft.allies.filter(a => !a.isMe).map(a => ({ rol: a.position ? role(a.position) : 'sin asignar', campeon: name(a.championId) || 'eligiendo' })),
       enemigos: draft.enemies.map(e => name(e.championId) || 'sin revelar'),
       baneos: { aliados: draft.bans.ally.map(name), enemigos: draft.bans.enemy.map(name) },
       tu_pool_en_el_rol: pool.map(p => ({ campeon: name(p.championId), partidas: p.games, victorias: `${Math.round(p.wins / p.games * 100)}%` })),
-      picks_recomendados_por_la_app: draft.picks.map(p => ({
+      picks_recomendados_por_la_app: draft.picks.filter(p => !gone.has(p.championId)).map(p => ({
         campeon: name(p.championId), puntuacion: p.score, tier: p.metaTier,
         victorias_meta: p.metaWinRate != null ? `${Math.round(p.metaWinRate * 1000) / 10}%` : null, motivos: p.reasons,
       })),
       baneos_recomendados: recs ? {
+        titulos: [recs.global?.title, recs.mine?.title, recs.counter?.title].filter(Boolean),
         global: (recs.global?.items || []).map(i => `${i.name} (${i.text})`),
         para_ti: (recs.mine?.items || []).map(i => `${i.name} (${i.text})`),
         contra_tu_campeon_preferido: (recs.counter?.items || []).map(i => `${i.name} (${i.text})`),

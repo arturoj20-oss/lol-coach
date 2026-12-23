@@ -248,11 +248,12 @@ function otpNote(info, champId) {
   const name = Dd.champName(champId);
   const who = (info.mains || []).map(m => m.name).filter(Boolean).join(', ');
   const done = (info.mains || []).reduce((n, m) => n + m.fetched, 0), total = (info.mains || []).reduce((n, m) => n + m.season, 0);
-  const text = {
+  const needsKey = info.noKey && ['waiting', 'vetting', 'downloading'].includes(info.state);
+  const text = needsKey ? `Para descargar los mains de ${name} hace falta tu clave de Riot (Ajustes).` : {
     waiting: `Mains de ${name}: en cola (puesto ${info.queuePos}). Se buscarán en los leaderboards de EUW, KR y NA.`,
     vetting: `Comprobando qué mains de ${name} siguen activos esta season…`,
     downloading: `Descargando la season de ${who}: ${fmt.int(done)} de ${fmt.int(total)} partidas (${fmt.int(info.seasonGames)} con ${name} en esta línea).`,
-    ready: `Los mains de ${name} (${who}) no tienen ${info.minGames} partidas en esta línea en los últimos 30 días.`,
+    ready: `Los mains de ${name} (${who}) no tienen ${info.minGames} partidas en esta línea en ${info.until && Date.now() - info.until > 7 * 864e5 ? `los 30 días anteriores al ${fmt.date(info.until)}, fecha de los datos` : 'los últimos 30 días'}.`,
     none: `No hay mains de ${name} activos y con bastantes partidas esta season.`,
   }[info.state] || '';
   return text ? html`<div class="bp-group otp-note"><div class="bp-group-head"><span class="src src-otp">${SOURCES.otp}</span><span class="muted">${text}</span></div></div>` : '';
@@ -318,8 +319,9 @@ function buildPanel({ options = [], chosen = 0, act, base, vs, sort = 'best', fl
   })).filter(g => g.rows.length);
   const otpPlayers = Math.max(0, ...options.filter(x => x.source === 'otp').map(x => x.otp?.players || 0));
   const opggGeneral = options.some(x => (x.source || 'opgg') === 'opgg') && options.filter(x => (x.source || 'opgg') === 'opgg').every(x => x.general);
-  const groupNote = { opgg: vs && !opggGeneral ? `contra ${Dd.champName(vs)}` : vs ? `análisis general (poca muestra contra ${Dd.champName(vs)})` : 'análisis general', ugg: 'Esmeralda+ · mundo',
-    otp: `${otpPlayers} ${otpPlayers === 1 ? 'main' : 'mains'} · últimos 30 días` };
+  const otpUntil = Math.max(0, ...options.map(x => x.otp?.until || 0));
+  const groupNote = { opgg: vs && !opggGeneral ? `contra ${Dd.champName(vs)}${base?.vsGuess ? ' (el más jugado; rival sin revelar)' : ''}` : vs ? `análisis general (poca muestra contra ${Dd.champName(vs)})` : 'análisis general', ugg: 'Esmeralda+ · mundo',
+    otp: `${otpPlayers} ${otpPlayers === 1 ? 'main' : 'mains'} · ${otpUntil && Date.now() - otpUntil > 7 * 864e5 ? `30 días hasta el ${fmt.date(otpUntil)}` : 'últimos 30 días'}` };
   const row = ({ x, i }) => html`<button type="button" class="bp-row ${i === chosen ? 'on' : ''}" data-act="${act}" data-index="${i}" aria-pressed="${i === chosen}"
       data-tip-title="${Dd.runeName(x.keystone)} · ${x.label}" data-tip-list="${[...x.core.map(id => Dd.itemName(id)), x.games ? `${fmt.int(x.games)} partidas (${SOURCES[x.source] || ''})` : '', buildWrTip(x), ...(x.otp?.names || []).map(n => `Main: ${otpName(n)}, ${n.games} partidas`)].filter(Boolean).join('\n')}">
       ${icon('rune', x.keystone, { size: 30, round: true, cls: 'rune bp-row-key', tip: false })}
@@ -359,7 +361,7 @@ function buildPanel({ options = [], chosen = 0, act, base, vs, sort = 'best', fl
       ${o ? otpMatches(o.otp) : ''}
       ${variants}
       <div class="bp-grid">
-        <section class="bp-sec bp-runes"><h4 class="bp-h">Runas${o ? partStat(o.runeWinRate, o.runeGames, 'Victorias y partidas con esta página de runas') : ''}</h4>${runesView(b.runes)}</section>
+        <section class="bp-sec bp-runes"><h4 class="bp-h">Runas${o ? partStat(o.runeWinRate, o.runeGames, 'Victorias y partidas con esta página de runas exacta. La cifra de arriba suma sus variantes') : ''}</h4>${runesView(b.runes)}</section>
         <div class="bp-col">
           ${b.spells?.length ? html`<section class="bp-sec"><h4 class="bp-h">Hechizos</h4><div class="item-row">${b.spells.map(id => icon('spell', id, { size: 34 }))}</div></section>` : ''}
           <section class="bp-sec"><h4 class="bp-h">Objetos${o ? partStat(o.coreWinRate, o.coreGames, 'Victorias y partidas con este núcleo, con cualquier runa. Suele salir más alto: solo cuenta a quien llega a completarlo') : ''}</h4>
@@ -651,7 +653,7 @@ App.register('select', {
     const turn = d.turn === 'ban' ? html`<span class="turn ban">Te toca banear</span>`
       : d.turn === 'pick' ? html`<span class="turn pick">Te toca elegir</span>` : '';
     // Tu enfrentamiento: % de victorias de tu campeon contra tu rival de linea (U.GG, Esmeralda+)
-    const m = me && d.matchup;
+    const m = me && (d.matchup?.me ?? me) === me && d.matchup;
     const matchup = m ? html`<div class="banner-matchup ${m.winRate >= .5 ? 'good' : 'bad'}" data-tip="${Dd.champName(me)} contra ${Dd.champName(m.vs)} en ${roleName(d.role).toLowerCase()}: ${fmt.int(m.games)} partidas en Esmeralda+ (U.GG, todas las regiones)">
         <span class="bm-label">Tu enfrentamiento</span>
         <span class="bm-row">${icon('champ', me, { size: 28, tip: false })}<span class="bm-vs">vs</span>${icon('champ', m.vs, { size: 28, tip: false, cls: 'enemy' })}
@@ -756,7 +758,7 @@ App.register('select', {
     const b = d.build;
     if (!b) {
       return selPaint(box, html`<div class="card-head"><h2>Build</h2></div>
-        ${d.loading && d.myChampionId ? loadingState('Cargando builds de OP.GG y U.GG...') : emptyState({ glyph: 'scroll', title: 'Sin build', text: d.myChampionId ? 'No hay build disponible para este campeón y rol.' : 'Marca un campeón para ver sus builds, runas, hechizos y objetos.' })}`);
+        ${(d.buildLoading ?? d.loading) && d.myChampionId ? loadingState('Cargando builds de OP.GG y U.GG...') : emptyState({ glyph: 'scroll', title: 'Sin build', text: d.myChampionId ? 'No hay build disponible para este campeón y rol.' : 'Marca un campeón para ver sus builds, runas, hechizos y objetos.' })}`);
     }
     const imp = d.imported || {};
     const impChip = (k, label) => imp[k] ? html`<span class="tag ${imp[k] === 'ok' ? 'green' : 'red'}">${raw(imp[k] === 'ok' ? SVG.check : SVG.cross)}${label}</span>` : '';
@@ -904,8 +906,8 @@ App.register('select', {
       <div class="exp-stats">
         ${s.matchup ? stat(`vs ${Dd.champName(s.matchup.vs)}`, pctOr(s.matchup.winRate), wrCls(s.matchup.winRate),
           s.matchup.source ? `Tu % de victorias contra ${Dd.champName(s.matchup.vs)} en ${roleName(s.role).toLowerCase()} (${s.matchup.source}${s.matchup.games ? `, ${fmt.int(s.matchup.games)} partidas` : ''})` : 'Sin datos suficientes de este enfrentamiento') : ''}
-        ${stat('Tier', s.stats.tier ? html`<span class="tier-badge t${s.stats.tier}">${s.stats.tier}</span>` : '—', '', s.stats.rank ? `Puesto ${s.stats.rank} en la línea (OP.GG)` : '')}
-        ${stat('% victorias', pctOr(s.stats.winRate), wrCls(s.stats.winRate), 'OP.GG')}
+        ${stat('Tier', s.stats.tier != null ? html`<span class="tier-badge t${s.stats.tier}">${s.stats.tier}</span>` : '—', '', s.stats.rank ? `Puesto ${s.stats.rank} en la línea (OP.GG)` : '')}
+        ${stat('% victorias', pctOr(s.stats.winRate), wrCls(s.stats.winRate), s.stats.inMeta === false ? `${s.stats.source}. Poco jugado en ${roleName(s.role).toLowerCase()}: OP.GG no lo incluye en su lista de la línea` : 'OP.GG, en esta línea')}
         ${stat('% selección', pctOr(s.stats.pickRate), '', 'OP.GG')}
         ${stat('% baneos', pctOr(s.stats.banRate), '', 'OP.GG')}
         ${s.stats.rank ? stat('Puesto', `#${s.stats.rank}`, '', 'Posición en la tier list de la línea (OP.GG)') : ''}

@@ -24,7 +24,8 @@ class DataDragon {
       version = (await getJson(`${CDN}/api/versions.json`))[0];
     } catch {
       // Sin conexion: la ultima version descargada
-      version = fs.readdirSync(this.dir).filter(f => f.endsWith('-v4.json')).map(f => f.slice(0, -8)).sort().pop();
+      version = fs.readdirSync(this.dir).filter(f => f.endsWith('-v4.json')).map(f => f.slice(0, -8))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop();
       if (!version) throw new Error('No se pudo descargar Data Dragon');
     }
     // v4: los objetos guardan descripcion, mapas, si se compran (objetos por contexto) y sus componentes; las runas su arbol
