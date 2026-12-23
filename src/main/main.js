@@ -10,7 +10,7 @@ const { TabWatcher, gameFocused } = require('./keys');
 const { initUpdater, consumeShowMark } = require('./updater');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
-const CHANNELS = ['state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'otp', 'training'];
+const CHANNELS = ['state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'otp', 'training', 'draftCoach'];
 
 let win = null;
 let overlay = null;
@@ -148,7 +148,7 @@ function cleanConfig(patch) {
   const clean = {};
   const bool = v => !!v;
   const num = (v, min, max, step = 1) => Math.min(max, Math.max(min, Math.round((Number(v) || 0) / step) * step));
-  for (const key of ['autoAccept', 'autoLock', 'startWithWindows', 'gameCampTimers', 'csAuto', 'otpBuilds']) {
+  for (const key of ['autoAccept', 'autoLock', 'startWithWindows', 'gameCampTimers', 'csAuto', 'otpBuilds', 'autoDraftCoach']) {
     if (key in patch) clean[key] = bool(patch[key]);
   }
   if ('acceptDelay' in patch) clean.acceptDelay = num(patch.acceptDelay, 0, 10);
@@ -198,7 +198,7 @@ function setupIpc() {
     send('config', config.get());
     if ('pick' in clean || 'role' in clean) companion.refreshRecs();
     if (clean.overlay) updateOverlay(companion.live.state);
-    if ('ai' in clean) send('state', companion.state());
+    if ('ai' in clean || 'autoDraftCoach' in clean) send('state', companion.state());
     if (clean.gameCampTimers) companion.syncCampTimers();
     if ('otpBuilds' in clean) { companion.syncOtp(); send('state', companion.state()); }
   });

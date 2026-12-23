@@ -85,7 +85,7 @@ class Coach {
     const mode = this.config.get().ai === 'api' ? 'api' : 'local';
     const local = this.local.available();
     const api = this.hasKey();
-    return { mode, local, api, ready: mode === 'local' ? local : api };
+    return { mode, local, api, ready: mode === 'local' ? local : api, autoDraft: this.config.get().autoDraftCoach ?? mode === 'local' };
   }
 
   // Llama a Claude por la via elegida y devuelve el texto
@@ -159,12 +159,14 @@ class Coach {
   }
 
   // Consejo de baneo y pick con el estado de la seleccion. Solo campeones y roles: nunca nombres de jugadores
-  async draftAdvice(draft, recs, pool) {
+  // stage: momento de la seleccion (draftcoach.js)
+  async draftAdvice(draft, recs, pool, stage = 'manual') {
     if (!draft?.active) throw new Error('No estás en la selección de campeones');
     const name = id => (id > 0 ? this.champions.name(id) || String(id) : null);
     const role = r => ROLE_NAMES[r] || r || 'desconocido';
     const input = {
-      fase: draft.turn === 'ban' ? 'baneos (te toca banear)' : draft.turn === 'pick' ? 'picks (te toca elegir)' : draft.phase || 'selección',
+      fase: stage === 'final' ? 'todo elegido: céntrate en el plan'
+        : stage === 'ban' || draft.turn === 'ban' ? 'baneos (te toca banear)' : draft.turn === 'pick' ? 'picks (te toca elegir)' : draft.phase || 'selección',
       tu_rol: role(draft.role),
       tu_campeon: name(draft.myChampionId), bloqueado: draft.locked,
       tu_enfrentamiento: draft.matchup ? { rival: name(draft.matchup.vs), victorias: `${Math.round(draft.matchup.winRate * 1000) / 10}%`, partidas: draft.matchup.games, fuente: 'U.GG Esmeralda+' } : null,
@@ -179,6 +181,7 @@ class Coach {
       baneos_recomendados: recs ? {
         global: (recs.global?.items || []).map(i => `${i.name} (${i.text})`),
         para_ti: (recs.mine?.items || []).map(i => `${i.name} (${i.text})`),
+        contra_tu_campeon_preferido: (recs.counter?.items || []).map(i => `${i.name} (${i.text})`),
       } : null,
     };
     return { text: await this.run({ system: DRAFT_SYSTEM, input, model: 'sonnet', effort: 'low', timeoutMs: 60000 }) };

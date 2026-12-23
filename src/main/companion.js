@@ -12,6 +12,7 @@ const { Scouting } = require('./scouting');
 const { RiotApi } = require('./riot');
 const { Profile } = require('./profile');
 const { Coach } = require('./coach');
+const { DraftCoach } = require('./draftcoach');
 const { OtpBuilds } = require('./otp');
 const { Training } = require('./training');
 const { CAMP_TIMES } = require('./objectives');
@@ -69,6 +70,16 @@ class Companion extends EventEmitter {
     this.training = new Training({ riot: this.riot, profile: this.profile, otp: this.otp, config, dir, isBusy: () => this.inGame });
     this.training.on('change', s => this.emit('training', s));
     this.profile.checkGoals = (metrics, role) => this.training.checkGoals(metrics, role);
+
+    this.draftCoach = new DraftCoach({
+      ask: async stage => this.coach.draftAdvice(this.draft.state, this.recommender.rows, await this.draft.pool(this.draft.state.role), stage),
+      enabled: () => { const s = this.coach.status(); return s.ready && s.autoDraft; },
+      // Baneos de la app cargados (para banear) o picks ya puntuados (para elegir)
+      ready: stage => stage === 'ban'
+        ? ['global', 'counter'].some(k => this.recommender.rows[k]?.items?.length)
+        : !this.draft.state.loading && this.draft.state.picks?.length > 0,
+    });
+    this.draftCoach.on('change', s => this.emit('draftCoach', s));
 
     this.recommender.on('change', rows => this.emit('recs', rows));
     this.draft.on('change', s => { this.emit('draft', s); this.refreshCounterBans(); });
@@ -340,8 +351,8 @@ class Companion extends EventEmitter {
   async onPhaseChange(prev, phase) {
     // La recopilacion OTP para cuando la API hace falta para otra cosa (scouting y post-partida)
     this.otp.paused = ['GameStart', 'WaitingForStats', 'PreEndOfGame', 'EndOfGame'].includes(phase);
-    if (phase === 'ChampSelect') this.draft.start();
-    else if (prev === 'ChampSelect') this.draft.stop();
+    if (phase === 'ChampSelect') { this.draftCoach.reset(); this.draft.start(); }
+    else if (prev === 'ChampSelect') { this.draftCoach.reset(); this.draft.stop(); }
 
     if (IN_GAME.includes(phase) && !this.inGame) {
       this.inGame = true;
@@ -410,6 +421,8 @@ class Companion extends EventEmitter {
         this.refreshRecs();
       }
       await this.draft.update(session, this.config.get().role);
+      // En ARAM no hay baneos ni eleccion que aconsejar
+      if (!this.draft.state.bench) this.draftCoach.tick(this.draft.state);
       return this.setStatus([name, ...this.champSelect.statusLines].join('\n'), 'blue');
     }
     // Fuera de la seleccion ya no hay rol asignado
@@ -453,7 +466,7 @@ class Companion extends EventEmitter {
       case 'askCoach':
         return this.coach.analyze(await this.profile.analyze(args.matchId));
       case 'askDraftCoach':
-        return this.coach.draftAdvice(this.draft.state, this.recommender.rows, await this.draft.pool(this.draft.state.role));
+        return this.draftCoach.run();
       case 'trainingReport':
         return { ...this.training.report(args), times: { ...this.live.times(), camps: CAMP_TIMES } };
       case 'mainClears':
@@ -582,6 +595,7 @@ class Companion extends EventEmitter {
       profile: this.profile.state,
       postgame: this.profile.postgame,
       training: this.training.status,
+      draftCoach: this.draftCoach.state,
     };
   }
 }

@@ -371,7 +371,7 @@ function buildPanel({ options = [], chosen = 0, act, base, vs, sort = 'best', fl
 }
 
 App.register('select', {
-  channels: ['draft', 'recs', 'config', 'champions', 'state', 'otp'],
+  channels: ['draft', 'recs', 'config', 'champions', 'state', 'otp', 'draftCoach'],
 
   mount(el) {
     this.el = el;
@@ -384,6 +384,7 @@ App.register('select', {
       </aside>
       <div class="sel-center" id="selCenter">
         <div class="sel-banner" id="selBanner"></div>
+        <div class="card ai-card sel-ai" id="selAi"></div>
         <div class="seg sel-tabs" role="tablist" aria-label="Vista de la selección">
           <button type="button" role="tab" data-tab="mine">Mi selección</button><button type="button" role="tab" data-tab="explore">Explorar campeón</button>
         </div>
@@ -392,7 +393,6 @@ App.register('select', {
           <div class="card build-card" id="selBuild"></div>
           <div class="card mu-card" id="selMatchup"></div>
           <div class="card" id="selRoute"></div>
-          <div class="card ai-card" id="selAi"></div>
         </div>
         <div class="sel-explore-slot" id="selExploreSlot"></div>
       </div>
@@ -497,6 +497,7 @@ App.register('select', {
 
   update(channel) {
     if (channel === 'config') { this.renderExplore(); return this.applyBan(); }
+    if (channel === 'draftCoach') return this.renderAi();
     if (channel === 'recs') return this.renderRecs();
     if (channel === 'otp') {
       // Partidas OTP nuevas del campeon que estas explorando: se recarga sin perder la vista
@@ -520,7 +521,6 @@ App.register('select', {
     const d = App.data.draft;
     const active = !!d?.active;
     // Cada seleccion empieza sin consejo, en "Mi seleccion" y con el explorador siguiendo a tu campeon
-    if (!active) this.ai = null;
     if (active && !this.wasActive) { this.tab = 'mine'; this.exp.manual = false; this.pickTags.clear(); this.picksAll = false; }
     this.wasActive = active;
     const view = this.el.querySelector('.draft-view');
@@ -585,24 +585,20 @@ App.register('select', {
     const box = $('#selAi');
     if (!App.data.draft?.active) return selPaint(box, '');
     const ai = App.data.state?.ai || {};
-    const st = this.ai;
+    const st = App.data.draftCoach;
     const why = ai.mode === 'api' ? 'Añade una clave de Anthropic en Ajustes' : 'No se encuentra Claude Code en este equipo';
     const via = ai.mode === 'api' ? 'API de Anthropic' : 'Claude local';
-    selPaint(box, html`<div class="card-head"><h2>Coach IA</h2><span class="sub">${via}</span><span class="spacer"></span>
+    selPaint(box, html`<div class="card-head"><h2>Coach IA</h2><span class="sub">${st?.text && st.label ? st.label : via}</span><span class="spacer"></span>
         <span ${!ai.ready ? raw(`data-tip="${why}"`) : ''}><button class="btn btn-primary small" data-act="aiDraft" ${!ai.ready || st?.loading ? 'disabled' : ''}>${raw(SVG.spark)}${st?.text ? 'Actualizar consejo' : 'Pedir consejo'}</button></span></div>
-      ${st?.loading ? html`<div class="ai-loading"><span class="spinner small"></span><span>Claude está estudiando la selección...</span></div>`
-        : st?.error ? html`<div class="notice error">${raw(SVG.warn)}<span class="grow">${st.error}</span></div>`
+      ${st?.loading ? html`<div class="ai-loading"><span class="spinner small"></span><span>${st.text ? 'Actualizando con lo que se ve ahora...' : 'Claude está estudiando la selección...'}</span></div>${st.text ? html`<div class="ai-text old">${miniMarkdown(st.text)}</div>` : ''}`
+        : st?.error ? html`<div class="notice error">${raw(SVG.warn)}<span class="grow">${st.error}</span></div>${st.text ? html`<div class="ai-text old">${miniMarkdown(st.text)}</div>` : ''}`
         : st?.text ? html`<div class="ai-text">${miniMarkdown(st.text)}</div>`
-        : html`<p class="muted ai-hint">${ai.ready ? 'Baneo, pick y plan de partida según los equipos que se ven ahora. Pídelo otra vez cuando se revelen más campeones.' : html`${why}. <button class="link" data-act="settings">Ir a Ajustes</button>`}</p>`}`);
+        : html`<p class="muted ai-hint">${ai.ready ? ai.autoDraft ? 'El consejo saldrá solo en unos segundos.' : 'Baneo, pick y plan de partida según los equipos que se ven ahora. Pídelo otra vez cuando se revelen más campeones.' : html`${why}. <button class="link" data-act="settings">Ir a Ajustes</button>`}</p>`}`);
   },
 
+  // El resultado llega por el canal draftCoach
   askCoach() {
-    this.ai = { loading: true };
-    this.renderAi();
-    window.api.action('askDraftCoach')
-      .then(r => { this.ai = { text: r.text }; })
-      .catch(err => { this.ai = { error: err?.message || 'No se pudo pedir el consejo' }; })
-      .finally(() => { if (App.data.draft?.active) this.renderAi(); });
+    window.api.action('askDraftCoach').catch(() => { });
   },
 
   // Baneo elegido (se configura en Inicio > Cliente): resaltado en los baneos recomendados

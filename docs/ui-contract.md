@@ -368,3 +368,7 @@ La app cambia sola a Seleccion al entrar en la seleccion y a Partida al empezar 
 
 ### `draft.matchup`
 `{ vs, winRate, games, patch } | null`: tu campeón contra tu rival de línea, con datos de U.GG (Esmeralda+, todas las regiones). El rival es, de los enemigos visibles, el que más partidas tiene contra tu campeón en tu rol, con un mínimo de 30 (`ugg.laneMatchup`). Se muestra en la cabecera de la selección y se pasa al coach IA.
+
+## Canal `draftCoach`
+
+`{ loading, text, error, stage, label }`: consejo de la selección. Llega solo si `state.ai.autoDraft`; `askDraftCoach` pide otro a mano y responde por el mismo canal. `text` se conserva mientras `loading`. Configuración: `autoDraftCoach` (`null` = según la vía de IA).

@@ -80,7 +80,7 @@
 
   const summoner = { gameName: 'Artiloked', tagLine: 'EUW', profileIconId: 4568, level: 412 };
   const keys = { riot: true, anthropic: true };
-  const ai = { mode: 'local', local: true, api: true, ready: true };
+  const ai = { mode: 'local', local: true, api: true, ready: true, autoDraft: true };
 
   const recs = {
     counter: { title: 'Contra Shaco (jungla, % de derrotas, U.GG):', empty: 'Sin counters claros en U.GG', items: [
@@ -434,6 +434,7 @@
     profile: makeProfile(),
     postgame: { loading: false, error: null, analysis: null },
     training: { loading: false, done: 0, total: 0, error: null },
+    draftCoach: { loading: false, text: null, error: null },
   };
 
   const listeners = {};
@@ -456,7 +457,7 @@
       lobby: { invitations: [{ id: 'inv1', from: 'Kap0#EUW', queue: 'Clasificatoria Flexible' }], canSearch: true, queue: 'Clasificatoria Solo/Dúo', searching: null,
         queues: MOCK_QUEUES, queueId: 420, isLeader: true, members: 1, positions: { first: 'JUNGLE', second: 'MIDDLE' } } }); emit('draft', makeDraft('none')); emit('scouting', { active: false, players: [] }); emit('live', { active: false }); },
     matchmaking() { setState({ connected: true, phase: 'Matchmaking', summoner, status: { text: 'Buscando partida\nSe aceptará automáticamente', color: 'blue' }, lobby: { invitations: [], canSearch: false, searching: { time: 83, estimated: 140 } } }); },
-    champselect() { stopLive(); setState({ connected: true, phase: 'ChampSelect', summoner, acceptedCount: db.state.acceptedCount + 1, status: { text: 'Selección de campeones\nShaco preseleccionado', color: 'green' } }); emit('draft', makeDraft('picking')); },
+    champselect() { stopLive(); setState({ connected: true, phase: 'ChampSelect', summoner, acceptedCount: db.state.acceptedCount + 1, status: { text: 'Selección de campeones\nShaco preseleccionado', color: 'green' } }); emit('draft', makeDraft('picking')); if (config.autoDraftCoach !== false) mockAdvice('Baneo'); },
     locked() { setState({ connected: true, phase: 'ChampSelect', status: { text: 'Selección de campeones\nShaco bloqueado', color: 'green' } }); emit('draft', makeDraft('locked')); },
     loading() { stopLive(); setState({ connected: true, phase: 'GameStart', status: { text: 'Cargando partida', color: 'green' } }); emit('draft', makeDraft('none')); emit('live', { active: false }); emit('scouting', makeScouting()); },
     scoutingLoading() { stopLive(); setState({ connected: true, phase: 'GameStart', status: { text: 'Cargando partida', color: 'green' } }); emit('live', { active: false }); emit('scouting', { active: true, loading: true, error: null, players: [] }); },
@@ -477,6 +478,15 @@
     profileError() { emit('profile', { loading: false, error: 'La API de Riot ha devuelto 429 (demasiadas peticiones). Reintenta en un minuto.', summoner }); },
     draftLoading() { emit('draft', { ...makeDraft('picking'), picks: [], build: null, loading: true }); },
   };
+
+  // Coach IA de la seleccion: como draftcoach.js, llega por su canal
+  const ADVICE = '## Baneo\n- **Lee Sin**: el jungla rival que más castiga a Shaco en la invasión temprana. Alternativa: Rengar.\n\n## Pick\n- **Shaco**: tu campeón más jugado (58% en 24) y el rival no tiene control de visión fuerte.\n- **Viego**: escala mejor si la partida se alarga y tu equipo ya tiene daño mágico.\n\n## Plan\n- Fuerza temprana: busca el gank a nivel 3 en la línea superior.\n- Vigila al Ahri rival: tiene presión de roam a nivel 6.';
+  async function mockAdvice(label = 'Consejo pedido') {
+    emit('draftCoach', { ...db.draftCoach, loading: true, error: null });
+    await delay(1600);
+    emit('draftCoach', { loading: false, text: ADVICE, error: null, label });
+    return { text: ADVICE };
+  }
 
   // ---------- API ----------
   window.api = {
@@ -623,7 +633,7 @@
         case 'askDraftCoach':
           await delay(1600);
           if (!db.draft.active) throw new Error('No estás en la selección de campeones');
-          return { text: '## Baneo\n- **Lee Sin**: el jungla rival que más castiga a Shaco en la invasión temprana. Alternativa: Rengar.\n\n## Pick\n- **Shaco**: tu campeón más jugado (58% en 24) y el rival no tiene control de visión fuerte.\n- **Viego**: escala mejor si la partida se alarga y tu equipo ya tiene daño mágico.\n\n## Plan\n- Fuerza temprana: busca el gank a nivel 3 en la línea superior.\n- Vigila al Ahri rival: tiene presión de roam a nivel 6.' };
+          return mockAdvice();
         case 'championStats': {
           // Explorador de campeon: datos de ejemplo con la forma de champstats.js
           await delay(300);

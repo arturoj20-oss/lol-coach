@@ -26,6 +26,7 @@ const DEFAULTS = {
   gameCampTimers: true, // activar en el cliente la opcion de mostrar siempre los timers de campamentos
   ai: 'local',          // coach con IA: 'local' (Claude Code del equipo) o 'api' (clave de Anthropic)
   goals: [],            // objetivos de Entrenar: [{ key, target, since }] (training.js)
+  autoDraftCoach: null, // coach con IA automatico en la seleccion; null = si con el Claude local, no con la API (se paga)
   theme: 'dark',        // tema de la ventana: 'dark', 'light' o 'system'
 };
 

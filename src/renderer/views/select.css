@@ -448,3 +448,8 @@
   .pick-meta { display: none; }
   .banner-matchup .bm-sub { display: none; }
 }
+
+/* Coach IA: arriba, con altura limitada para no empujar los picks */
+.sel-ai .ai-text { max-height: 340px; overflow-y: auto; }
+.sel-ai .ai-text.old { opacity: .6; }
+.sel-ai .ai-text h4:first-child { margin-top: 0; }

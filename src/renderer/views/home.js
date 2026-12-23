@@ -75,7 +75,12 @@ App.register('home', {
   },
 
   update(channel) {
-    if (channel === 'state') this.notifyInvites();
+    if (channel === 'state') {
+      this.notifyInvites();
+      // La casilla del coach automatico depende de si la IA esta lista
+      const ai = JSON.stringify(App.data.state?.ai);
+      if (ai !== this.aiSig) { this.aiSig = ai; this.applyQuick(); }
+    }
     if (channel === 'config' || channel === 'state') this.renderClient();
     if (channel === 'config') this.applyQuick();
     if (channel === 'recs') return this.renderCounterBans();
@@ -103,6 +108,7 @@ App.register('home', {
         <div class="field"><span class="label" data-tip="Solo se marca si te toca tu posición principal (o en colas sin posiciones, como ARAM)">Preseleccionar · solo en tu posición principal</span><div data-slot="pick"></div></div>
         <div class="counter-bans" id="homeCounterBans"></div>
         <label class="check"><input type="checkbox" data-k="autoLock"><span>Bloquear automáticamente</span></label>
+        <label class="check" data-tip="Consejo de baneo al entrar en la selección, de pick al acabar los baneos y plan al final, sin pulsar nada"><input type="checkbox" data-k="autoDraftCoach"><span>Coach IA automático en la selección</span></label>
         <div class="field"><span class="label">Banear</span><div data-slot="ban"></div></div>
         <div class="field"><span class="label">Rol</span>
           <select class="select" data-k="role" aria-label="Rol">
@@ -113,6 +119,7 @@ App.register('home', {
     $('[data-slot="ban"]', box).replaceWith(ban.el);
     box.addEventListener('change', e => {
       const k = e.target.dataset.k;
+      if (k === 'autoDraftCoach') window.api.setConfig({ autoDraftCoach: e.target.checked });
       if (k === 'autoLock') window.api.setConfig({ autoLock: e.target.checked });
       if (k === 'role') window.api.setConfig({ role: e.target.value });
     });
@@ -125,6 +132,11 @@ App.register('home', {
     this.quick.pick.set(c.pick);
     this.quick.ban.set(c.ban);
     $('[data-k="autoLock"]', this.quick.wrap).checked = !!c.autoLock;
+    // Sin elegir nada, el valor por defecto depende de como se llame a la IA (coach.status)
+    const ai = App.data.state?.ai || {};
+    const auto = $('[data-k="autoDraftCoach"]', this.quick.wrap);
+    auto.checked = !!(c.autoDraftCoach ?? ai.autoDraft) && !!ai.ready;
+    auto.disabled = !ai.ready;
     $('[data-k="role"]', this.quick.wrap).value = c.role || '';
     this.renderCounterBans();
   },

@@ -314,6 +314,13 @@ class Draft extends EventEmitter {
 
     // Lado del mapa (team: 1 azul, 2 rojo), para la ruta de jungla
     const side = { 1: 100, 2: 200 }[me?.team] || null;
+    // Baneos (la ARAM y las colas a ciegas no tienen): si han acabado y si ya has hecho el tuyo
+    const banActions = actions.filter(a => a.type === 'ban');
+    const myBans = banActions.filter(a => a.actorCellId === session.localPlayerCellId);
+    Object.assign(this.state, {
+      hasBans: banActions.length > 0, bansDone: banActions.every(a => a.completed),
+      myBanDone: myBans.length > 0 && myBans.every(a => a.completed), bench: !!session.benchEnabled,
+    });
     Object.assign(this.state, { role, side, allies, enemies, bans, myChampionId, locked, turn: turn === 'ban' || turn === 'pick' ? turn : null, phase });
 
     const signature = JSON.stringify([role, allies.map(a => [a.championId, a.position]), enemies.map(e => e.championId), bans]);

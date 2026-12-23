@@ -58,7 +58,7 @@ const App = {
 
     this.paintTopbar();
     this.whatsNew();
-    for (const ch of ['config', 'state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'otp', 'training']) {
+    for (const ch of ['config', 'state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'otp', 'training', 'draftCoach']) {
       window.api.on(ch, data => this.set(ch, data));
     }
   },
