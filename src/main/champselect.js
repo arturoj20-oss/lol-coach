@@ -1,6 +1,7 @@
 // Seleccion de campeones: preselecciona, bloquea y banea segun la configuracion.
 // Portado de lol-auto-accept, con sus apanos para las rarezas del cliente.
 const { log } = require('./log');
+const { ROLE_FROM_POSITION } = require('./util');
 
 class ChampSelect {
   constructor(lcu, config) {
@@ -14,6 +15,7 @@ class ChampSelect {
   reset() {
     this.hoveredAction = null;
     this.bannedAction = null;
+    this.manualBan = null;            // baneo elegido en la app durante esta seleccion: va antes que la lista
     this.confirm = {};
     this.lastTimerPhase = null;
     this.pickStatus = null;
@@ -73,7 +75,7 @@ class ChampSelect {
 
     const ban = mine.find(a => a.type === 'ban');
     if (ban) {
-      try { await this.doBan(session, ban, all); } catch (e) {
+      try { await this.doBan(session, ban, all, position); } catch (e) {
         this.banStatus = `Error al banear: ${e.message}`;
         log(this.banStatus);
       }
@@ -117,29 +119,38 @@ class ChampSelect {
     }
   }
 
-  // Banea el campeon elegido cuando llega nuestro turno de ban
-  async doBan(session, a, all) {
-    const { ban } = this.config.get();
-    if (!ban?.id || !a.isInProgress || this.bannedAction === a.id) return;
+  // Baneos por orden de preferencia: el elegido en esta seleccion, la lista de tu linea y el general
+  banOptions(position) {
+    const { ban, banLists } = this.config.get();
+    const seen = new Set();
+    return [this.manualBan, ...(banLists?.[ROLE_FROM_POSITION[position]] || []), ban]
+      .filter(b => b?.id && !seen.has(b.id) && seen.add(b.id));
+  }
 
-    if (!this.confirm.ban) {
+  // Banea en nuestro turno el primero de la lista que este libre
+  async doBan(session, a, all, position = '') {
+    const options = this.banOptions(position);
+    if (!a.isInProgress || this.bannedAction === a.id) return;
+    // Ya empezado: seguir con el mismo aunque cambie la lista
+    let ban = this.confirm.ban && { id: this.confirm.ban.champId, name: this.confirm.ban.champ };
+    if (!ban && !options.length) return;
+
+    if (!ban) {
       // No banear lo que quiere jugar un companero ni lo que ya esta baneado
       const teamWants = (session.myTeam || [])
         .filter(p => p.cellId !== session.localPlayerCellId)
         .flatMap(p => [p.championPickIntent, p.championId]);
-      if (teamWants.includes(ban.id)) {
-        this.bannedAction = a.id;
-        this.banStatus = `No baneo a ${ban.name}: lo quiere un compañero`;
-        return;
-      }
       const banned = [
         ...all.filter(x => x.type === 'ban' && x.completed).map(x => x.championId),
         ...(session.bans?.myTeamBans || []),
         ...(session.bans?.theirTeamBans || []),
       ];
-      if (banned.includes(ban.id)) {
+      ban = options.find(b => !teamWants.includes(b.id) && !banned.includes(b.id));
+      if (!ban) {
         this.bannedAction = a.id;
-        this.banStatus = `${ban.name} ya está baneado`;
+        const [first] = options;
+        this.banStatus = options.length > 1 ? 'No baneo: todos los de tu lista están baneados o los quiere un compañero'
+          : banned.includes(first.id) ? `${first.name} ya está baneado` : `No baneo a ${first.name}: lo quiere un compañero`;
         return;
       }
     }

@@ -168,6 +168,15 @@ function cleanConfig(patch) {
       clean[key] = id && companion.champions.get(id) ? { id, name: companion.champions.name(id) } : companion.champions.find(typeof v === 'object' ? v.name : v);
     }
   }
+  // Baneos por linea: hasta 5 campeones distintos en cada una
+  if (patch.banLists && typeof patch.banLists === 'object' && companion.champions.byId.size) {
+    clean.banLists = {};
+    for (const role of ['top', 'jungle', 'mid', 'adc', 'support']) {
+      if (!Array.isArray(patch.banLists[role])) continue;
+      const ids = [...new Set(patch.banLists[role].map(b => b?.id))].filter(id => companion.champions.get(id)).slice(0, 5);
+      clean.banLists[role] = ids.map(id => ({ id, name: companion.champions.name(id) }));
+    }
+  }
   if (patch.autoImport && typeof patch.autoImport === 'object') {
     clean.autoImport = {};
     for (const k of ['runes', 'spells', 'items']) if (k in patch.autoImport) clean.autoImport[k] = bool(patch.autoImport[k]);
@@ -196,6 +205,7 @@ function setupIpc() {
     config.set(clean);
     if ('startWithWindows' in clean) applyStartWithWindows(clean.startWithWindows);
     send('config', config.get());
+    if (clean.ban) companion.chosenBan(clean.ban);
     if ('pick' in clean || 'role' in clean) companion.refreshRecs();
     if (clean.overlay) updateOverlay(companion.live.state);
     if ('ai' in clean || 'autoDraftCoach' in clean) send('state', companion.state());

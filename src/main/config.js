@@ -8,6 +8,7 @@ const DEFAULTS = {
   pick: null,          // { id, name }
   autoLock: false,
   ban: null,           // { id, name }
+  banLists: {},        // baneos por linea, en orden: { jungle: [{ id, name }] }. Van antes que `ban`
   role: '',            // '' = automatico, o top / jungle / mid / adc / support
   startWithWindows: false,
   autoImport: { runes: true, spells: true, items: true },
@@ -31,7 +32,7 @@ const DEFAULTS = {
 };
 
 // Opciones que son grupos: se mezclan campo a campo para no perder los que falten
-const NESTED = ['autoImport', 'overlay'];
+const NESTED = ['autoImport', 'overlay', 'banLists'];
 
 const OLD_ROLES = { 'Rol auto': '', Top: 'top', Jungla: 'jungle', Mid: 'mid', ADC: 'adc', Support: 'support' };
 

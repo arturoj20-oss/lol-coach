@@ -88,6 +88,7 @@ poner encima cada 2 s sin quitar el foco al juego.
   autoAccept: true, acceptDelay: 0,                      // 0..10 s
   pick: { id, name } | null, autoLock: false,
   ban: { id, name } | null,
+  banLists: { jungle: [{ id, name }] },                  // baneos por linea, hasta 5 y en orden; van antes que ban
   role: '',                                              // '' auto | top | jungle | mid | adc | support
   startWithWindows: false,
   autoImport: { runes: true, spells: true, items: true },// al bloquear campeon

@@ -109,7 +109,7 @@ App.register('home', {
         <div class="counter-bans" id="homeCounterBans"></div>
         <label class="check"><input type="checkbox" data-k="autoLock"><span>Bloquear automáticamente</span></label>
         <label class="check" data-tip="Consejo de baneo al entrar en la selección, de pick al acabar los baneos y plan al final, sin pulsar nada"><input type="checkbox" data-k="autoDraftCoach"><span>Coach IA automático en la selección</span></label>
-        <div class="field"><span class="label">Banear</span><div data-slot="ban"></div></div>
+        <div class="field"><span class="label" data-tip="Si tienes baneos por línea (Ajustes › Selección de campeones), van antes">Banear</span><div data-slot="ban"></div></div>
         <div class="field"><span class="label">Rol</span>
           <select class="select" data-k="role" aria-label="Rol">
             ${['', 'top', 'jungle', 'mid', 'adc', 'support'].map(r => html`<option value="${r}">${r ? roleName(r) : 'Automático (el asignado)'}</option>`)}

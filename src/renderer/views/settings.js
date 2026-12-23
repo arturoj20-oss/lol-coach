@@ -1,6 +1,9 @@
 // Vista Ajustes: toda la configuracion, claves y prueba del overlay
 'use strict';
 
+const BAN_ROLES = ['top', 'jungle', 'mid', 'adc', 'support'];
+const MAX_BANS = 5;
+
 App.register('settings', {
   channels: ['config', 'state', 'champions'],
 
@@ -43,6 +46,9 @@ App.register('settings', {
             <div class="field"><span class="label">Preseleccionar</span><div data-slot="pick"></div></div>
             <div class="field"><span class="label">Banear</span><div data-slot="ban"></div></div>
           </div>
+          <div class="field"><span class="label">Baneos por línea</span>
+            <p class="muted small set-hint">Hasta 5 por línea, en orden. Se banea el primero que esté libre y que no quiera un compañero; si no queda ninguno, el de «Banear». Clic en un campeón para ponerlo el primero.</p>
+            ${BAN_ROLES.map(r => html`<div class="ban-row"><span class="ban-role">${roleName(r)}</span><div class="ban-chips" data-ban-role="${r}"></div><div data-ban-add="${r}"></div></div>`)}</div>
           <label class="check"><input type="checkbox" data-k="autoLock"><span>Bloquear el campeón automáticamente</span></label>
           <div class="field"><span class="label">Rol para las recomendaciones</span>
             <div class="seg role-seg" role="group" aria-label="Rol">${roles.map(r => html`<button type="button" data-role="${r}">${r ? roleName(r) : 'Auto'}</button>`)}</div></div>
@@ -128,11 +134,15 @@ App.register('settings', {
     this.ban = ChampPicker({ source: () => App.data.champions?.all || [], label: 'Campeón a banear', onChange: v => window.api.setConfig({ ban: v }) });
     $('[data-slot="pick"]', el).replaceWith(this.pick.el);
     $('[data-slot="ban"]', el).replaceWith(this.ban.el);
+    for (const r of BAN_ROLES) {
+      const add = ChampPicker({ source: () => App.data.champions?.all || [], placeholder: 'Añadir...', label: `Añadir baneo en ${roleName(r)}`, onChange: v => { if (v) this.addBan(r, v); add.set(null); $('input', add.el).value = ''; } });
+      $(`[data-ban-add="${r}"]`, el).append(add.el);
+    }
 
     el.addEventListener('change', e => this.onChange(e.target));
     el.addEventListener('input', e => { if (e.target.type === 'range') this.paintOutput(e.target.dataset.k, +e.target.value); });
     el.addEventListener('click', e => {
-      const role = e.target.closest('[data-role]');
+      const role = e.target.closest('.role-seg [data-role]');
       if (role) return window.api.setConfig({ role: role.dataset.role });
       const side = e.target.closest('[data-side]');
       if (side) return window.api.setConfig({ overlay: { side: side.dataset.side } });
@@ -153,6 +163,9 @@ App.register('settings', {
       if (act.dataset.act === 'testOverlay') {
         window.api.action('testOverlay').then(() => App.toast('Overlay de prueba visible durante 10 s', 'ok')).catch(err => App.toast(err.message, 'error'));
       }
+      const { role: banRole, id: banId } = act.dataset;
+      if (act.dataset.act === 'banDel') this.saveBans(banRole, this.bansOf(banRole).filter(b => b.id !== +banId));
+      if (act.dataset.act === 'banFirst') this.saveBans(banRole, [...this.bansOf(banRole)].sort((a, b) => (b.id === +banId) - (a.id === +banId)));
       if (act.dataset.act === 'saveKey') this.saveKey(act.dataset.name);
       // Easter egg: rickroll dentro de la app (App.rickroll, video local en media/)
       if (act.dataset.act === 'devOptions') App.rickroll();
@@ -167,6 +180,16 @@ App.register('settings', {
       if (e.key === 'Enter' && e.target.dataset.secret) this.saveKey(e.target.dataset.secret);
     });
     this.apply();
+  },
+
+  // Baneos por linea
+  bansOf(role) { return App.data.config?.banLists?.[role] || []; },
+  saveBans(role, list) { window.api.setConfig({ banLists: { [role]: list } }); },
+  addBan(role, champ) {
+    const list = this.bansOf(role);
+    if (list.some(b => b.id === champ.id)) return;
+    if (list.length >= MAX_BANS) return App.toast(`Como mucho ${MAX_BANS} baneos por línea`, 'error');
+    this.saveBans(role, [...list, champ]);
   },
 
   // Reporte de bug o sugerencia (report.js en el proceso principal, webhook de Discord)
@@ -236,7 +259,7 @@ App.register('settings', {
     }
     // Con el objetivo automatico, el manual solo es el de respaldo: se ve atenuado
     $('[data-cs-manual]', this.el)?.classList.toggle('is-fallback', c.csAuto !== false);
-    $$('[data-role]', this.el).forEach(b => b.classList.toggle('on', b.dataset.role === (c.role || '')));
+    $$('.role-seg [data-role]', this.el).forEach(b => b.classList.toggle('on', b.dataset.role === (c.role || '')));
     $$('[data-side]', this.el).forEach(b => b.classList.toggle('on', b.dataset.side === c.overlay?.side));
     $$('[data-ai]', this.el).forEach(b => b.classList.toggle('on', b.dataset.ai === (c.ai || 'local')));
     $$('[data-theme-opt]', this.el).forEach(b => b.classList.toggle('on', b.dataset.themeOpt === (c.theme || 'dark')));
@@ -274,6 +297,7 @@ App.register('settings', {
     testBtn.parentElement.dataset.tip = c.overlay?.enabled ? 'Muestra el overlay 10 s con datos de ejemplo para colocarlo' : 'Activa el overlay para poder probarlo';
     this.pick.set(c.pick);
     this.ban.set(c.ban);
+    for (const r of BAN_ROLES) setHtml($(`[data-ban-role="${r}"]`, this.el), html`${this.bansOf(r).map(b => html`<span class="ban-chip"><button type="button" data-act="banFirst" data-role="${r}" data-id="${b.id}" data-tip="Poner el primero">${icon('champ', b.id, { size: 24, tip: false })}${b.name}</button><button type="button" class="icon-btn" data-act="banDel" data-role="${r}" data-id="${b.id}" aria-label="Quitar a ${b.name}">${raw(SVG.cross)}</button></span>`)}`);
 
     const keys = App.data.state?.keys || {};
     for (const name of ['riot', 'anthropic']) {

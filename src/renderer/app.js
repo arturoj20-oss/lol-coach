@@ -89,6 +89,12 @@ const App = {
       'Plazas limitadas durante la beta: actívalo en <b>Ajustes › General › «Activar Características de Coach Remoto con IA»</b>.',
     ],
     '1.2.16': ['Nuevo en <b>Ajustes</b>: <b>Reportar un bug o sugerencia</b>. Escribe qué ha fallado o qué te gustaría y me llega directamente.'],
+    '1.2.17': [
+      'Nueva pestaña <b>Entrenar</b>, para las cinco líneas: en qué centrarte, tus objetivos, tramos de la partida contra tu rival, evolución y tus campeones.',
+      '<b>Coach IA automático</b> en la selección: aconseja baneo, pick y plan sin pulsar nada. Se activa o desactiva en Inicio › Próxima selección.',
+      '<b>Baneos por línea</b> en Ajustes › Selección de campeones: hasta 5 por línea, en orden.',
+      'El <b>CS del Tab</b> y la diferencia con tu rival son más precisos, y los picks de ADC y support tienen en cuenta a tu dúo.',
+    ],
   },
 
   whatsNew() {

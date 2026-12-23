@@ -269,6 +269,11 @@ class Companion extends EventEmitter {
     return this.names.get(id);
   }
 
+  // Baneo elegido en la app durante la seleccion: manda sobre la lista de la linea
+  chosenBan(ban) {
+    if (this.draft.state.active) this.champSelect.manualBan = ban;
+  }
+
   // Rol para las recomendaciones de baneo: el elegido a mano, el asignado en la seleccion o ''
   recRole() {
     return this.config.get().role || ROLE_FROM_POSITION[this.assignedPosition] || '';

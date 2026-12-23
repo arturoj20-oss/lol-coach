@@ -67,7 +67,7 @@
   const config = {
     autoAccept: true, acceptDelay: 2,
     pick: { id: 35, name: 'Shaco' }, autoLock: false,
-    ban: { id: 64, name: 'Lee Sin' },
+    ban: { id: 64, name: 'Lee Sin' }, banLists: { jungle: [{ id: 64, name: 'Lee Sin' }, { id: 254, name: 'Vi' }, { id: 121, name: "Kha'Zix" }], top: [{ id: 122, name: 'Darius' }] },
     role: 'jungle',
     startWithWindows: true,
     autoImport: { runes: true, spells: true, items: true },

@@ -46,3 +46,12 @@
 }
 .report-foot { display: flex; align-items: center; gap: 10px; }
 .report-foot .grow { flex: 1; min-width: 0; }
+
+/* Baneos por linea */
+.ban-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 150px; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); }
+.ban-role { color: var(--text-muted); font-size: 14px; }
+.ban-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ban-chip { display: inline-flex; align-items: center; border-radius: 8px; background: var(--surface-3); }
+.ban-chip button:first-child { display: inline-flex; align-items: center; gap: 6px; padding: 3px 2px 3px 4px; border: 0; background: none; color: var(--text-hi); font: inherit; font-size: 13.5px; cursor: pointer; }
+.ban-chip .icon-btn { width: 24px; height: 24px; }
+.ban-chip .icon-btn svg { width: 11px; height: 11px; }
