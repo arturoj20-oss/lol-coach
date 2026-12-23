@@ -190,4 +190,5 @@ Fuentes de datos: LCU, Live Client Data (`127.0.0.1:2999`), Riot API, MCP públi
   - **Overlay:** en ARAM y Arena no salen objetivos ni diferencias de línea. Se limpia si el juego se cierra.
   - **Mains:** un corte de red o una clave caducada ya no pierde partidas; los últimos 30 días cuentan desde el último dato (los incluidos en la app son de finales de octubre).
   - `npm run check` compara canales y acciones entre la interfaz y el proceso principal; `release.ps1` no publica si falla.
+- 23/12: **publicada la v1.2.18** (arreglo del consejo del coach, % de U.GG y revisión completa). Lo marcado como «sin publicar» va en ella. Los datos de mains incluidos son los mismos de la 1.2.17.
 - **Revisar con el parche 27.1** (previsto hacia el 07/01/2027): tiempos de campamentos y objetivos (`objectives.js`) y si la primera limpieza sigue leyéndose igual (`jungle.js`).

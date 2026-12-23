@@ -95,6 +95,12 @@ const App = {
       '<b>Baneos por línea</b> en Ajustes › Selección de campeones: hasta 5 por línea, en orden.',
       'El <b>CS del Tab</b> y la diferencia con tu rival son más precisos, y los picks de ADC y support tienen en cuenta a tu dúo.',
     ],
+    '1.2.18': [
+      'Arreglado: el consejo del <b>Coach IA</b> no aparecía en la selección.',
+      'Las etiquetas del <b>Tab</b> salen en su lado también cuando juegas en el equipo rojo.',
+      '<b>Builds y explorador</b>: cada runa muestra sus propias partidas y % de victorias, y el tier es el de la línea elegida.',
+      'Se conserva la build que elijas aunque se revelen enemigos, y muchos arreglos más en el historial, el overlay y el cambio de cuenta.',
+    ],
   },
 
   whatsNew() {
