@@ -118,6 +118,11 @@ class RiotApi {
     return this.cached('timelines', id, () => this.get(this.routing, `/lol/match/v5/matches/${id}/timeline`));
   }
 
+  // Sin cache en disco: linea temporal de una partida de otra region (rutas de los mains, training.js)
+  timelineOn(routing, id) {
+    return this.get(routing, `/lol/match/v5/matches/${id}/timeline`);
+  }
+
   mastery(puuid, championId) {
     return this.get(this.platform, `/lol/champion-mastery/v4/champion-masteries/by-puuid/${puuid}/by-champion/${championId}`);
   }

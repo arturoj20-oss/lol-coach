@@ -391,6 +391,7 @@ App.register('select', {
           <div class="card picks-card" id="selPicks"></div>
           <div class="card build-card" id="selBuild"></div>
           <div class="card mu-card" id="selMatchup"></div>
+          <div class="card" id="selRoute"></div>
           <div class="card ai-card" id="selAi"></div>
         </div>
         <div class="sel-explore-slot" id="selExploreSlot"></div>
@@ -536,6 +537,7 @@ App.register('select', {
     this.renderPicks();
     this.renderBuild();
     this.renderMatchup();
+    this.renderRoute();
     this.renderRecs();
     this.renderAi();
     this.renderIdle();
@@ -552,6 +554,31 @@ App.register('select', {
         <p class="muted mu-wait">Aparece cuando se revele tu rival de línea.</p>` : '');
     }
     selPaint(box, matchupCard(c));
+  },
+
+  // ---------- Ruta de jungla: tu inicio y el de los mains en el lado del mapa que te toca ----------
+  renderRoute() {
+    const box = $('#selRoute');
+    const d = App.data.draft;
+    const champ = d?.active && d.role === 'jungle' ? d.myChampionId : null;
+    if (!champ) return selPaint(box, '');
+    if (this.routeFor !== champ) {
+      this.routeFor = champ;
+      this.route = null;
+      const mine = window.api.action('trainingReport', { role: 'jungle', champ }).catch(() => null);
+      const mains = window.api.action('mainClears', { championId: champ }).catch(() => null);
+      const done = patch => { if (this.routeFor === champ) { this.route = { ...this.route, ...patch }; this.renderRoute(); } };
+      mine.then(r => done({ mine: r?.routes?.championId === champ ? r.routes : null, minRoute: r?.minRoute || 8 }));
+      mains.then(r => done({ mains: r }));
+    }
+    const side = d.side || 100;
+    const mine = this.route?.mine?.[side], mains = this.route?.mains?.[side];
+    const start = topStart(mains) || topStart(mine) || 'red';
+    const uses = (who, s) => { const t = s?.starts?.[0]; return t ? html`<p>${who}: <b>${START_NAMES[t.key].toLowerCase()}</b> <span class="muted num">(${t.games} de ${s.games} partidas)</span></p>` : ''; };
+    selPaint(box, html`<div class="card-head"><h2>Ruta de jungla</h2><span class="sub">${d.side ? SIDE_NAMES[side] : 'Lado azul, de ejemplo'}</span></div>
+      <div class="plan-route"><div class="map-box">${routeMap({ side, order: FULL_CLEAR[start] })}</div>
+        <div>${uses('Los mains', mains)}${uses('Tú', mine)}<p class="muted">${FULL_CLEAR[start].map(c => CAMP_NAMES[c]).join(' → ')}</p>
+          <p class="muted">Elige el inicio que acabe la limpieza junto a la línea que quieras gankear primero.</p></div></div>`);
   },
 
   renderAi() {

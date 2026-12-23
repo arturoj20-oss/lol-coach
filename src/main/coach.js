@@ -44,6 +44,20 @@ temprana o tardía.
 Usa solo las cifras que vengan en los datos; lo demás, razónalo con conocimiento general del juego sin inventar
 porcentajes. Si faltan enemigos por revelar, dilo y céntrate en lo que hay.`;
 
+const PLAN_SYSTEM = `Eres un entrenador de League of Legends. Recibes en JSON las tendencias de un jugador en un rol: cada métrica con
+su media, la de sus rivales directos en esas mismas partidas (gente de su nivel), la de sus victorias y sus derrotas,
+y la de sus 10 últimas partidas; además, sus objetivos personales y sus rutas de jungla si juega ahí.
+
+Responde en español de España, en markdown sencillo (títulos con ##, listas con -), con:
+## Tu prioridad
+Lo único que más le conviene trabajar ahora y por qué, con las cifras.
+## Cómo practicarlo
+Tres pasos concretos para sus próximas 10 partidas: antes, durante y al revisar la partida.
+## No te preocupes por
+Una o dos cosas que ya hace bien.
+Sé directo. Que una cifra sea peor en las derrotas no demuestra que sea la causa: perder también la empeora. Con pocas
+partidas, dilo. No inventes cifras ni tiempos del juego que no estén en los datos.`;
+
 class Coach {
   constructor(dir, champions, config) {
     this.keyFile = path.join(dir, 'anthropic-key.txt');
@@ -122,8 +136,26 @@ class Coach {
       muertes: analysis.deaths.map(d => ({ minuto: Math.round(d.t / 6) / 10, x: d.x, y: d.y, asesino: d.killerChampionId ? name(d.killerChampionId) : 'torre/súbdito' })),
       comparacion_con_tu_media: analysis.comparison,
       avisos: analysis.tips,
+      objetivos_epicos: (analysis.objectives || []).map(o => ({ objetivo: o.key, minuto: Math.round(o.t / 6) / 10, equipo: o.ally ? 'tuyo' : 'rival', participaste: o.took, moriste_justo_antes: o.diedBefore })),
+      objetivos_personales: (analysis.goals || []).map(g => ({ nombre: g.label, meta: g.target, valor: g.value, cumplido: g.met })),
     };
     return { text: await this.run({ system: SYSTEM, input, model: 'opus', effort: 'medium' }) };
+  }
+
+  // Plan de practica con las tendencias de Entrenar
+  async trainingPlan(report) {
+    if (report.games < report.minGames) throw new Error(`Hacen falta al menos ${report.minGames} clasificatorias en este rol`);
+    const r = v => v == null ? null : Math.round(v * 100) / 100;
+    const input = {
+      rol: ROLE_NAMES[report.role] || report.role, partidas: report.games, victorias: report.wins,
+      metricas: report.metrics.map(m => ({
+        nombre: m.label, mejor_si: m.up ? 'sube' : 'baja', tu_media: r(m.me), rivales: r(m.rival),
+        en_victorias: r(m.win), en_derrotas: r(m.loss), ultimas_10: r(m.recent),
+      })),
+      objetivos: report.goals.map(g => ({ nombre: g.label, meta: g.target, cumplido: `${g.last.filter(x => x.met).length} de ${g.last.length}` })),
+      rutas: report.routes ? { campeon: this.champions.name(report.routes.championId), lado_azul: report.routes[100], lado_rojo: report.routes[200] } : null,
+    };
+    return { text: await this.run({ system: PLAN_SYSTEM, input, model: 'opus', effort: 'medium' }) };
   }
 
   // Consejo de baneo y pick con el estado de la seleccion. Solo campeones y roles: nunca nombres de jugadores

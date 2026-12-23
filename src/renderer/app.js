@@ -12,6 +12,7 @@ const VIEWS = [
   { id: 'home', label: 'Inicio' },
   { id: 'select', label: 'Campeones' },
   { id: 'history', label: 'Historial' },
+  { id: 'train', label: 'Entrenar' },
   { id: 'patch', label: 'Parche' },
   { id: 'settings', label: 'Ajustes' },
 ];
@@ -57,7 +58,7 @@ const App = {
 
     this.paintTopbar();
     this.whatsNew();
-    for (const ch of ['config', 'state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'otp']) {
+    for (const ch of ['config', 'state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'otp', 'training']) {
       window.api.on(ch, data => this.set(ch, data));
     }
   },

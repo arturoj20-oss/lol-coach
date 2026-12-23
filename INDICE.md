@@ -15,7 +15,8 @@ El estado completo llega a la interfaz con `send('state')`. La interfaz pide cos
 
 Acciones disponibles:
 - `refreshProfile`, `getMatch`;
-- `askCoach`, `askDraftCoach`;
+- `askCoach`, `askDraftCoach`, `askTrainingPlan`;
+- `trainingReport` (`{ role, champ }`), `mainClears` (`{ championId }`), `setGoals` (`{ goals }`);
 - `patchNotes`, `championStats`;
 - `invitation`, `searchQueue`, `createLobby`, `setPositions`;
 - `chooseBuild`, `hoverChampion`, `lockChampion`, `importBuild`, `importItems`;
@@ -42,13 +43,16 @@ Contrato completo entre interfaz y proceso principal: `docs/ui-contract.md`. Dis
 | `ddragon.js` | `DataDragon.load` (en español, caché por versión con componentes `from`) |
 | `champions.js` | `Champions`: `get`, `name`, `find`, `idFromEnglish`, `idFromKey`, `load(lcu)` |
 | `live.js` | `LiveGame`: `poll`, `compute` (todo el cálculo de partida; oro = valor de objetos sin consumibles ni abalorio), `byPosition` (emparejar líneas: posición del juego, si no Aplastar → jungla, objeto de apoyo → support, resto por orden), `logLanes` (oro y CS de los 10 en `log.txt` cada 5 min), `nextSkill`, `readHudScale` |
-| `objectives.js` | `DEFAULT_TIMES`, `NOTIFY_BEFORE`, `NOTIFY_KEYS`, `LANES` |
+| `csmeter.js` | `CsMeter`: CS estimado entre los saltos de 10 en 10 del Live Client (lo usa `live.csOf`) |
+| `jungle.js` | Lectura de una partida, sin red: `firstClear` (inicio, campamentos por minuto y tipo de ruta), `objectives`, `backs`, `metricsOf` (cifras de `training.js`) |
+| `training.js` | `Training`: `refresh` (resume las últimas clasificatorias), `report` (foco, medias, objetivos, rutas y sesiones), `mainClears`, `setGoals`, `checkGoals`; `METRICS` define cada métrica |
+| `objectives.js` | `DEFAULT_TIMES`, `CAMP_TIMES`, `NOTIFY_BEFORE`, `NOTIFY_KEYS`, `LANES` |
 | `keys.js` | `TabWatcher` (koffi + `GetAsyncKeyState`), `gameFocused` (ventana del juego en primer plano) |
 | `scouting.js` | `Scouting.start(puuid)`: espectador, liga, maestría, posiciones recientes (`recentPositions`, OP.GG) y premades (`markPremades`, async: comprueba en `riot.match` que iban en el mismo equipo); `sampleScouting` para «Probar overlay» |
 | `profile.js` | `Profile`: `doRefresh`, `apiPuuid`, `estimateLp` (curva estimada), `recordLp` (con `account`), `lpOf` (historial de una cuenta), `afterGame`, `analyze(matchId)` (302), `tips`; suelta: `summarize` |
 | `riot.js` | `RiotApi` con limitador y caché: `account`, `summoner`, `league`, `matchIds`, `match`, `timeline`, `mastery`, `activeGame`; de otras regiones: `apexLeague`, `topMasteriesOn`, `matchIdsOn`, `matchIdsSince`, `matchOn`, `accountByRiotId`, `accountByPuuid`; `recentCount` |
 | `otp.js` | `OtpBuilds` = mains (segundo plano; datos de la app en `data/mains/*.json.gz` + del equipo en `cache/mains/*.json`: `load`, `merge`, `save` solo de `changed`, `exportOf`, `keyPuuid` para puuids de otra clave): `step` (por campeón en `order()`: `discover` con el leaderboard de OP.GG → `vet` del candidato → `fetchBatch` de su season → `refresh` cada 3 días), `matchup(championId, role, vsId)` (mains contra un rival en la season; lo usa `matchup.js`), `isReady`, `migrate`, `options(championId, role, items)` (con `otp.names` y `otp.matches`; en la interfaz: `otpByline` y `otpMatches`), `summary(championId, role)` (aviso en la interfaz: `otpNote` en `views/select.js`); lo usan `draft.loadBuild` y `champstats.get`; sueltas: `summarize` (partida → resumen), `buildOf` |
-| `coach.js` | `Coach.run`, `analyze` (post-partida), `draftAdvice` (selección) |
+| `coach.js` | `Coach.run`, `analyze` (post-partida), `trainingPlan` (Entrenar), `draftAdvice` (selección) |
 | `localclaude.js` | `LocalClaude.find`, `ask` (`claude -p --safe-mode ...`) |
 | `patchnotes.js` | `PatchNotes.get`, `NotesParser` (HTML a secciones, entradas y cambios), `parseChange`, `verdictOf`, `forYou` |
 | `report.js` | Reportes de Ajustes al webhook de Discord: `preview` (lo que se adjunta), `send` (validación, espera de 60 s, `log.txt` como archivo); URL en `report-webhook.txt` (fuera del repositorio); `watchInstall` (aviso de instalación una vez por versión, `installs-webhook.txt`, `config.lastRunVersion`) |
@@ -64,6 +68,7 @@ Contrato completo entre interfaz y proceso principal: `docs/ui-contract.md`. Dis
 | `views/home.js` | Inicio: perfil, LP (`renderLp`, periodos `LP_RANGES`, colores `TIER_BANDS`) y Cliente (invitaciones, elegir cola y posiciones en `lobbyBlock`, buscar, «Próxima selección») |
 | `views/select.js` | Campeones: Mi selección y el explorador; `champButtons` (Fijar/Bloquear), `buildPanel` (maestro-detalle de builds), `runesView`, `skillsView`, `itemLayout`, `contextBlock` |
 | `views/history.js` | Historial y análisis post-partida con el coach (`miniMarkdown`) |
+| `views/train.js` | Entrenar: foco, objetivos, medias, rutas, sesiones, plan con IA y tiempos del mapa. `routeMap`, `metricValue` y `goalText` los usan también el Historial (`goalsBlock`, `clearBlock`, `objectivesBlock`) y la selección (`renderRoute`) |
 | `views/patch.js` | Notas del parche: filtros, veredictos y «Tus campeones» |
 | `views/settings.js` | Ajustes; tarjeta de reportes (`reportOpts`, `reportPreview`, `sendReport`); easter egg `devOptions` («Activar Características de Coach Remoto con IA» → `App.rickroll`) |
 | `theme.css`, `app.css`, `views/*.css` | Estilos: tokens en `theme.css` y uno por vista |

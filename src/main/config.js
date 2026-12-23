@@ -25,6 +25,7 @@ const DEFAULTS = {
   csAuto: true,         // objetivo de CS segun tu campeon y posicion (U.GG)
   gameCampTimers: true, // activar en el cliente la opcion de mostrar siempre los timers de campamentos
   ai: 'local',          // coach con IA: 'local' (Claude Code del equipo) o 'api' (clave de Anthropic)
+  goals: [],            // objetivos de Entrenar: [{ key, target, since }] (training.js)
   theme: 'dark',        // tema de la ventana: 'dark', 'light' o 'system'
 };
 

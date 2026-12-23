@@ -62,6 +62,10 @@ poner encima cada 2 s sin quitar el foco al juego.
 |---|---|---|
 | `refreshProfile` | — | Recarga perfil e historial (llega por `profile`) |
 | `getMatch` | `{ matchId }` | `Promise<MatchAnalysis>` (ver abajo) |
+| `trainingReport` | `{ role?, champ? }` | Informe de Entrenar (`Training.report` en `src/main/training.js`) más `times`. El canal `training` envía `{ loading, done, total, error }` |
+| `mainClears` | `{ championId }` | Primera limpieza de los mains: `{ championId, names, 100, 200 }`, un resumen por lado del mapa |
+| `setGoals` | `{ goals: [{ key, target }] }` | Guarda los objetivos (máximo 3) y los devuelve |
+| `askTrainingPlan` | `{ role }` | `Promise<{ text }>` plan de práctica con IA |
 | `askCoach` | `{ matchId }` | `Promise<{ text }>` analisis de IA de esa partida (markdown sencillo). Error si la IA no esta lista (`state.ai.ready`) |
 | `askDraftCoach` | — | `Promise<{ text }>` consejo de baneo, pick y plan con la seleccion actual (markdown sencillo). Error fuera de la seleccion o sin IA |
 | `patchNotes` | `{ refresh?: boolean }` | `Promise<PatchNotes>` notas del ultimo parche estructuradas sin IA, con veredicto por entrada y tus campeones afectados (ver abajo). `refresh` vuelve a descargarlas |
@@ -270,7 +274,7 @@ una sinergia = explorar ese campeón en esa línea.
 ```
 
 ### `postgame` (ultima partida terminada; tambien es la forma de `getMatch`)
-`MatchAnalysis`:
+`MatchAnalysis` (además, en la Grieta: `objectives`, `backs`, `goals` y, en jungla, `jungle: { me, rival }`, de `src/main/jungle.js`):
 ```js
 {
   matchId, summary: MatchSummary,

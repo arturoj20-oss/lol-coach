@@ -1,0 +1,65 @@
+/* =========================== ENTRENAR =========================== */
+.train { display: flex; flex-direction: column; gap: 16px; padding: 18px 20px; height: 100%; overflow-y: auto; }
+.train > * { flex: none; }
+.train-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.train-head .title { margin: 0; }
+.train .spacer { flex: 1; }
+.train h3 { margin: 0 0 6px; font: 700 14.5px var(--font-body); color: var(--text-hi); }
+.train p { margin: 6px 0; line-height: 1.5; }
+.train-top, .train-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.warn-text { color: var(--warn-text); }
+
+.focus { padding: 10px 0; border-top: 1px solid var(--border); }
+.train .card-head h2, .train .card-head .seg button { white-space: nowrap; }
+#trainChamp { width: 190px; flex: none; }
+
+.card-head + .focus { border-top: 0; padding-top: 0; }
+.strong-line { display: flex; align-items: center; gap: 8px; color: var(--ok-text); }
+.strong-line svg { width: 16px; height: 16px; flex: none; }
+
+.goal { padding: 10px 0; border-top: 1px solid var(--border); }
+.card-head + .goal { border-top: 0; padding-top: 0; }
+.goal-head { display: flex; align-items: center; gap: 6px; color: var(--text-hi); }
+.goal-target { min-width: 104px; text-align: center; }
+.goal-dots { display: flex; align-items: center; gap: 5px; margin-top: 8px; }
+.goal-dots > .muted { margin-left: 6px; }
+.gdot { width: 24px; height: 24px; padding: 4px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--surface-3); color: var(--text-muted); cursor: pointer; }
+.gdot.ok { background: var(--ok-soft); color: var(--ok-text); }
+.gdot svg { width: 14px; height: 14px; }
+
+.tr-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.tr-table th, .tr-table td { padding: 7px 10px; text-align: right; border-top: 1px solid var(--border); }
+.tr-table thead th { border-top: 0; color: var(--text-muted); font-weight: 400; font-size: 13px; }
+.tr-table th:first-child { text-align: left; padding-left: 0; }
+.tr-table tbody th { font-weight: 400; color: var(--text); }
+.tr-table td:last-child { padding-right: 0; }
+
+.routes { display: grid; grid-template-columns: 268px repeat(2, minmax(0, 1fr)); gap: 24px; }
+.rt-row { display: flex; align-items: center; gap: 12px; padding: 5px 0; }
+.rt-row .grow { flex: 1; }
+.rt-wr { min-width: 44px; text-align: right; color: var(--text-hi); }
+.rt-gap { height: 1px; margin: 6px 0; background: var(--border); }
+.rt-note { text-align: center; font-size: 13px; }
+.routemap .rm-line { fill: none; stroke: var(--accent-2); stroke-width: 2.5; stroke-linejoin: round; }
+.routemap .rm-node circle { fill: var(--accent-2); stroke: var(--on-accent-2); stroke-width: 1.5; }
+.routemap .rm-node text { fill: var(--on-accent-2); font: 700 12px var(--font-body); text-anchor: middle; }
+
+.macro { margin: 0; padding-left: 18px; line-height: 1.5; }
+.macro li { margin: 0 0 8px; }
+.macro b { color: var(--text-hi); }
+
+/* Post-partida (Historial) y seleccion */
+.jg-grid { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 20px; }
+.obj-list { display: flex; flex-direction: column; }
+.obj-row { display: grid; grid-template-columns: 48px 24px 130px 90px minmax(0, 1fr); align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); }
+.obj-row:first-child { border-top: 0; }
+.obj-row .obj-ico { width: 22px; height: 22px; }
+.goal-res { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.goal-res svg { width: 16px; height: 16px; flex: none; }
+.goal-res .grow { flex: 1; }
+.plan-route { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; }
+
+@media (max-width: 1150px) {
+  .routes { grid-template-columns: 220px repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .jg-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -19,6 +19,33 @@ function miniMarkdown(text) {
   return raw(out);
 }
 
+const OBJ_LABELS = { dragon: 'Dragón', elder: 'Dragón Ancestral', grubs: 'Larvas del vacío', herald: 'Heraldo', baron: 'Barón' };
+
+// Objetivos personales cumplidos o no en la partida (se fijan en Entrenar)
+function goalsBlock(goals) {
+  if (!goals?.length) return '';
+  return html`<div class="card"><div class="card-head"><h2>Tus objetivos</h2><span class="spacer"></span><button class="link" data-act="train">Ver en Entrenar</button></div>
+    ${goals.map(g => html`<div class="goal-res"><span class="${g.met ? 'win' : 'loss'}">${raw(g.met ? SVG.check : SVG.cross)}</span><span class="grow">${g.label} <span class="muted">(${goalText(g).toLowerCase()})</span></span><b class="num">${metricValue(g, g.value, false)}</b></div>`)}</div>`;
+}
+
+// Primera limpieza de los dos junglas, con tu posicion por minuto
+function clearBlock(a) {
+  const { me, rival } = a.jungle || {};
+  if (!me) return '';
+  const col = (title, c) => c ? html`<td>${c.start ? CAMP_NAMES[c.start] || 'Jungla rival' : '—'}</td><td>${c.camps3}</td><td>${c.camps4}</td><td>${c.cs5}</td><td>${c.takedownAt ? fmt.clock(c.takedownAt) : '—'}</td>` : '';
+  return html`<div class="card"><div class="card-head"><h2>Primera limpieza</h2><span class="sub">${ROUTE_TYPES[me.type][0]}</span></div>
+    <div class="jg-grid"><div><table class="tr-table"><thead><tr><th></th><th scope="col">Inicio</th><th scope="col">Campamentos a las 3:00</th><th scope="col">A las 4:00</th><th scope="col">CS de jungla al 5</th><th scope="col">Primera baja</th></tr></thead><tbody>
+      <tr><th scope="row">Tú</th>${col('Tú', me)}</tr>${rival ? html`<tr><th scope="row">${Dd.champName(a.opponent?.championId)}</th>${col('', rival)}</tr>` : ''}</tbody></table>
+      <p class="muted">Una limpieza completa son 6 campamentos. El mapa enseña dónde estabas en los minutos 1 a 4.</p></div>
+      <div class="map-box">${routeMap({ side: me.teamId, points: me.points })}</div></div></div>`;
+}
+
+function objectivesBlock(list) {
+  if (!list?.length) return '';
+  return html`<div class="card"><div class="card-head"><h2>Objetivos épicos</h2><span class="spacer"></span><span class="sub num">${list.filter(o => o.ally).length} de ${list.length} para tu equipo</span></div>
+    <div class="obj-list">${list.map(o => html`<div class="obj-row"><span class="num muted">${fmt.clock(o.t)}</span>${objIcon(o.key)}<span>${OBJ_LABELS[o.key]}${o.count > 1 ? html` <span class="muted num">×${o.count}</span>` : ''}</span><b class="${o.ally ? 'win' : 'loss'}">${o.ally ? 'Tu equipo' : 'Rival'}</b><span class="${!o.ally && o.diedBefore ? 'warn-text' : 'muted'}">${!o.ally && o.diedBefore ? 'Habías muerto en los 45 s anteriores' : o.ally && o.took ? 'Participaste' : ''}</span></div>`)}</div></div>`;
+}
+
 // "Clasificatoria Solo/Dúo" -> "Solo/Dúo" para que quepa en la lista
 const shortQueue = q => String(q || '').replace(/^Clasificatoria\s+/i, '');
 
@@ -54,6 +81,7 @@ App.register('history', {
       else if (act === 'clearFilter') this.setFilter({ result: 'all', champ: 0 });
       else if (act === 'refresh') window.api.action('refreshProfile').catch(err => App.toast(err.message, 'error'));
       else if (act === 'settings') App.go('settings');
+      else if (act === 'train') App.go('train');
       else if (act === 'chart') { this.chartKind = t.dataset.k; this.renderDetail(); }
       else if (act === 'ai') this.askCoach(this.selected);
       else if (act === 'retry') { this.errors.delete(this.selected); this.openMatch(this.selected); }
@@ -219,11 +247,16 @@ App.register('history', {
 
       ${a.at10 || a.at15 ? html`<div class="at-row">${at('Minuto 10', a.at10)}${at('Minuto 15', a.at15)}</div>` : ''}
 
+      ${goalsBlock(a.goals)}
+
       <div class="card">
         <div class="card-head"><h2>Contra tu rival de línea</h2><span class="sub">${a.opponent ? `vs ${Dd.champName(a.opponent.championId)}` : ''}</span><span class="spacer"></span>
           <div class="seg">${Object.entries(kinds).map(([k, [label]]) => html`<button class="${this.chartKind === k ? 'on' : ''}" data-act="chart" data-k="${k}">${label}</button>`)}</div></div>
         ${tl?.minutes?.length ? html`<div class="chart-box diff" id="diffChart"></div>` : html`<p class="muted">Sin línea temporal para esta partida.</p>`}
       </div>
+
+      ${clearBlock(a)}
+      ${objectivesBlock(a.objectives)}
 
       <div class="hist-grid">
         <div class="card">

@@ -1,6 +1,6 @@
 # LoL Coach: contexto (versión corta)
 
-Actualizado: 13/11/2026. El detalle antiguo, con fórmulas y la historia completa, está en `docs/contexto-historico.md`. Léelo solo si hace falta.
+Actualizado: 23/12/2026. El detalle antiguo, con fórmulas y la historia completa, está en `docs/contexto-historico.md`. Léelo solo si hace falta.
 
 ## Usuario y entorno
 - Uso **personal**. Cuenta Artiloked#EUW, Esmeralda, jungla (Shaco, Shyvana). Responder en **español de España**. Comentarios del código en español, breves y sin acentos en `src/main`.
@@ -151,4 +151,17 @@ Fuentes de datos: LCU, Live Client Data (`127.0.0.1:2999`), Riot API, MCP públi
   - Fuente: U.GG `champion_duos` (`ugg.duos`), todas las parejas con muestra (unos 168 supports por ADC), simétrica. OP.GG solo da las 3 mejores sinergias por posición y no es simétrica: se sigue usando para los demás aliados.
   - Puntuación: lo que la pareja gana por encima de lo esperable (% medio del dúo + % del candidato − 50 %), con 300 partidas virtuales para la muestra corta; pesa 1,5 veces un counter (`DUO_WEIGHT`).
   - Probado con datos reales: con Jinx, Braum pasa a ser el primero (55 % juntos en 8.420 partidas).
-- `objectives.js`: falta confirmar cuándo se retira el Heraldo. Ahora se supone que se va cuando sale el Barón, a los 20:00.
+- 23/12, **pestaña «Entrenar»** (petición del usuario: mejorar en micro y macro, rutas y ritmo de jungla), sin publicar y sin probar en una partida real. Todo va **antes o después** de la partida; en partida no se añade nada (normas de Riot y decisiones de arriba: los timers de campamentos siguen siendo los nativos).
+  - Datos: últimas 120 clasificatorias (Solo/Dúo y Flexible) de más de 15 min, con su línea temporal. Resumen por partida en `cache\training.json`. Se actualiza al refrescar el perfil y tras cada partida; espera durante la partida y si la clave va cargada.
+  - Referencia: el **rival directo de esas mismas partidas** (gente de su nivel), no medias generales.
+  - «En qué centrarte»: solo diferencias claras (t ≥ 2). Lo que se separa entre victorias y derrotas solo cuenta en los hábitos (`habit`), porque perder ya empeora el resto.
+  - Objetivos personales (hasta 3, `config.goals`): la meta sugerida es la que ya cumple en unas 4 de cada 10 partidas. Se comprueban en el Historial.
+  - Rutas: 4 CS = 1 campamento. La línea temporal da **una posición por minuto**: el inicio es fiable y el tipo de ruta, aproximado. Las de los mains se descargan al ver el campeón (30 partidas, `cache\clears`).
+  - Historial: objetivos cumplidos, primera limpieza contra el jungla rival y objetivos épicos (con aviso si había muerto en los 45 s anteriores). Selección: tarjeta «Ruta de jungla».
+  - Trampa: en la línea temporal, `metadata.participants` **no** sigue el orden de `participantId`; usar `info.participants`.
+  - Con sus datos (87 partidas de jungla): farmea y da más visión que sus rivales; participa en menos bajas antes del 10 (2,5 frente a 3,1) y en las derrotas pierde 1,5 objetivos tras morir (0,5 en las victorias). Shaco en lado azul: él empieza en rojo 24 de 25; los mains, en azul 9 de 12.
+- 23/12, **CS del Tab** (queja del usuario: totales y diferencias mal en todas las líneas), sin probar en partida:
+  - La 1.2.16 publicada **no lleva** el arreglo del 16/11 del emparejamiento de líneas: es la que usa el usuario.
+  - Nuevo `csmeter.js`: el juego da el CS de 10 en 10; se estima con el ritmo entre saltos. Simulado con 120 partidas reales, el error medio baja de 4,5 a 1,6 CS en el total y de 3,3 a 2,3 en la diferencia. Se enseña con «~». `log.txt` guarda el valor leído y el estimado, para compararlos con la línea temporal.
+- 23/12: larvas y Heraldo se van a las 14:45 y 19:45 (`grubsLeave`, `heraldLeave`; fuente: guía de unplayed.gg de diciembre de 2026).
+- **Revisar con el parche 27.1** (previsto hacia el 07/01/2027): tiempos de campamentos y objetivos (`objectives.js`) y si la primera limpieza sigue leyéndose igual (`jungle.js`).

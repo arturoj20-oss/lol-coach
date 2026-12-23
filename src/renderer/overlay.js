@@ -190,13 +190,13 @@ const Overlay = {
     box.style.setProperty('--tab-y', `${Number(o.tabOffsetY) || 0}px`);
     box.className = `ov-tab ${o.side === 'left' ? 'left' : 'right'}`;
     const diff = d => html`<b class="${d >= 0 ? 'win' : 'loss'}">${fmt.k(d, true)}</b>`;
-    // El marcador del juego da el CS de 10 en 10: la diferencia es aproximada
+    // El juego da el CS de 10 en 10: el total y la diferencia son estimados (csmeter.js)
     const csDiff = d => html`<small class="${d >= 0 ? 'win' : 'loss'}">~${fmt.signed(d)} CS</small>`;
     const g = this.live.gold;
     const cs = o.cs !== false && this.live.cs;
     setHtml(box, html`<div class="ov-tab-totals">
       ${g ? html`<div class="ov-tab-total"><span class="ov-label">Equipo</span>${diff(g.diff)}</div>` : ''}
-      ${cs ? html`<div class="ov-tab-total"><span class="ov-label">Tu CS</span><b class="${cs.perMin >= cs.target ? 'win' : 'loss'}">${fmt.dec(cs.perMin)}<small>/min</small></b></div>` : ''}
+      ${cs ? html`<div class="ov-tab-total"><span class="ov-label">Tu CS</span><b class="${cs.perMin >= cs.target ? 'win' : 'loss'}">~${cs.total} <small>${fmt.dec(cs.perMin)}/min</small></b></div>` : ''}
       </div>
       ${lanes.map(l => html`<div class="ov-lane ${l.isMe ? 'me' : ''}" data-tip="${POS_LABEL[l.position] || ''}">
         ${icon('champ', l.ally.championId, { size: 30, tip: false })}<span class="ov-lane-d">${diff(l.diff)}${l.csDiff != null ? csDiff(l.csDiff) : ''}</span>${icon('champ', l.enemy.championId, { size: 30, tip: false, cls: 'enemy' })}

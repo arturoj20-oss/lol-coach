@@ -312,7 +312,9 @@ class Draft extends EventEmitter {
     const turn = actions.find(a => a.actorCellId === session.localPlayerCellId && a.isInProgress && !a.completed)?.type || null;
     const phase = { PLANNING: 'planificación', BAN_PICK: 'baneos y picks', FINALIZATION: 'últimos segundos' }[session.timer?.phase] || '';
 
-    Object.assign(this.state, { role, allies, enemies, bans, myChampionId, locked, turn: turn === 'ban' || turn === 'pick' ? turn : null, phase });
+    // Lado del mapa (team: 1 azul, 2 rojo), para la ruta de jungla
+    const side = { 1: 100, 2: 200 }[me?.team] || null;
+    Object.assign(this.state, { role, side, allies, enemies, bans, myChampionId, locked, turn: turn === 'ban' || turn === 'pick' ? turn : null, phase });
 
     const signature = JSON.stringify([role, allies.map(a => [a.championId, a.position]), enemies.map(e => e.championId), bans]);
     if (signature !== this.signature) {

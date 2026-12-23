@@ -274,6 +274,10 @@
     tips.push({ severity: 'low', title: 'Buena participación', detail: `Participaste en el ${Math.round(summary.killParticipation * 100)}% de las bajas de tu equipo.` });
     return {
       matchId: summary.matchId, summary,
+      goals: [{ key: 'objDeaths', label: 'Objetivos perdidos tras morir', up: false, format: 'number', digits: 1, target: 0, value: 1, met: false }],
+      objectives: [{ key: 'dragon', t: 341, ally: true, took: true, count: 1 }, { key: 'grubs', t: 494, ally: false, took: false, count: 3, diedBefore: true }, { key: 'herald', t: 986, ally: true, took: false, count: 1 }],
+      jungle: summary.remake ? null : { me: { teamId: 200, start: 'red', type: 'full', camps3: 6, camps4: 7, cs5: 40, takedownAt: 212, points: [{ min: 1, x: 7271, y: 11099, camps: 0 }, { min: 2, x: 10943, y: 8443, camps: 3 }, { min: 3, x: 12209, y: 2609, camps: 6 }, { min: 4, x: 6675, y: 12398, camps: 7 }] },
+        rival: { teamId: 100, start: 'blue', type: 'slow', camps3: 4, camps4: 6, cs5: 32, takedownAt: null, points: [] } },
       opponent: summary.remake ? null : { championId: opp, riotId: 'Rival Jungla#EUW' },
       timeline: summary.remake ? { minutes: [], goldDiff: [], xpDiff: [], csDiff: [] } : { minutes, goldDiff, xpDiff, csDiff },
       at10: summary.remake ? null : { cs: Math.round(52 + r() * 22), goldDiff: goldDiff[10], xpDiff: xpDiff[10] },
@@ -328,6 +332,34 @@
       champions: Object.values(byChamp).sort((a, b) => b.games - a.games).map(c => ({ championId: c.championId, games: c.games, wins: c.wins, kda: Math.round((c.k + c.a) / Math.max(1, c.d) * 100) / 100, csPerMin: Math.round(c.cs / c.min * 10) / 10 })),
       roles: [{ role: 'jungle', games: real.length - 3, wins: wins - 1 }, { role: 'top', games: 2, wins: 1 }, { role: 'support', games: 1, wins: 0 }],
       matches,
+    };
+  }
+
+  // ---------- Entrenar (forma de training.report) ----------
+  let mockGoals = [{ key: 'objDeaths', target: 0 }];
+  function makeTraining({ role = null, champ = null } = {}) {
+    role ||= 'jungle';
+    const M = (key, label, up, me, rival, win, loss, recent, vsRival, suggested, step = 1, extra = {}) =>
+      ({ key, label, up, format: 'number', digits: 1, signed: false, step, tip: 'Consejo de ejemplo para esta métrica.', goal: suggested != null, habit: true, n: 87, me, rival, win, loss, recent, vsRival, winGap: 0, suggested, ...extra });
+    const metrics = [
+      M('jcs10', 'CS de jungla al minuto 10', true, 70.6, 63.2, 72.4, 69, 70.4, 5.2, 72, 4),
+      M('earlyTakedowns', 'Asesinatos y asistencias antes del 10', true, 2.5, 3.1, 2.8, 2.2, 2.2, -2.1, 3),
+      M('objDeaths', 'Objetivos perdidos tras morir', false, 1.05, 1.21, .5, 1.5, 1.5, .8, 0),
+      M('gold15', 'Oro contra tu rival al 15', true, 5, null, 394, -342, -342, null, null, 1, { signed: true }),
+      M('kp', 'Participación en asesinatos', true, .45, .46, .46, .45, .43, -.3, .5, .05, { format: 'percent' }),
+      M('visionMin', 'Visión por minuto', true, 1.28, .9, 1.3, 1.27, 1.23, 9, 1.4, .1, { digits: 2 }),
+    ];
+    const vals = [2, 0, 1, 0, 0, 3, 1, 0, 0, 2];
+    const side = (g, w, key) => ({ games: g, wins: w, camps3: 5, camps4: 7.1, starts: [{ key, games: g, wins: w }], types: [{ key: 'full', games: g - 9, wins: w - 5 }, { key: 'slow', games: 9, wins: 5 }] });
+    return {
+      role, roles: [{ role: 'jungle', games: 87, wins: 41 }, { role: 'support', games: 12, wins: 6 }], games: 87, wins: 41, minGames: 10, minRoute: 8, maxGoals: 3, metrics,
+      champs: [{ championId: 35, games: 50, wins: 26 }, { championId: 102, games: 12, wins: 5 }],
+      focus: [{ key: 'earlyTakedowns', why: 'rival' }, { key: 'objDeaths', why: 'losses' }], strong: ['visionMin', 'jcs10'], otherGoals: [],
+      goals: mockGoals.map(g => { const m = metrics.find(x => x.key === g.key); return { ...m, ...g, last: vals.map((v, i) => ({ id: matches[i].matchId, champ: 35, win: i % 2 === 0, value: v, met: m.up ? v >= g.target : v <= g.target })) }; }),
+      routes: role === 'jungle' ? { championId: champ || 35, 100: side(25, 14, 'red'), 200: side(25, 12, 'red') } : null,
+      sessions: { byNumber: [{ key: '1', games: 44, wins: 18 }, { key: '2', games: 32, wins: 14 }, { key: '3', games: 21, wins: 12 }, { key: '4+', games: 18, wins: 10 }], byLosses: [{ key: '0', games: 37, wins: 18 }, { key: '1', games: 27, wins: 13 }, { key: '2+', games: 7, wins: 5 }] },
+      times: { dragonFirst: 300, dragonRespawn: 300, grubs: 480, grubsLeave: 885, herald: 900, heraldLeave: 1185, baron: 1200, baronRespawn: 360,
+        camps: { buffs: { first: 55, respawn: 300 }, camps: { first: 55, respawn: 135 }, late: { first: 67, respawn: 135 }, scuttle: { first: 175, respawn: 150 } } },
     };
   }
 
@@ -401,6 +433,7 @@
     live,
     profile: makeProfile(),
     postgame: { loading: false, error: null, analysis: null },
+    training: { loading: false, done: 0, total: 0, error: null },
   };
 
   const listeners = {};
@@ -484,6 +517,16 @@
           if (!m) throw new Error('Partida no encontrada');
           return makeAnalysis(m);
         }
+        case 'trainingReport': return makeTraining(args);
+        case 'mainClears': {
+          await delay(600);
+          const c = (g, w, starts, types) => ({ games: g, wins: w, camps3: 5.6, camps4: 6.9, starts, types });
+          return { championId: args.championId, names: ['MadScientist#TTV', 'Bratwurstwasser#EUW'],
+            100: c(12, 7, [{ key: 'blue', games: 9, wins: 5 }, { key: 'red', games: 3, wins: 2 }], [{ key: 'full', games: 8, wins: 4 }, { key: 'invade', games: 4, wins: 3 }]),
+            200: c(18, 10, [{ key: 'red', games: 17, wins: 9 }, { key: 'blue', games: 1, wins: 1 }], [{ key: 'full', games: 11, wins: 5 }, { key: 'invade', games: 7, wins: 5 }]) };
+        }
+        case 'setGoals': mockGoals = args.goals; return mockGoals;
+        case 'askTrainingPlan': await delay(1200); return { text: '## Tu prioridad\nParticipa más en los primeros 10 minutos.\n\n## Cómo practicarlo\n- Elige línea antes de empezar.\n- Acaba allí la limpieza.\n- Revisa la primera limpieza en el Historial.' };
         case 'askCoach':
           await delay(1600);
           if (!keys.anthropic) throw new Error('No hay clave de IA configurada');

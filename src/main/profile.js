@@ -6,6 +6,7 @@ const { EventEmitter } = require('events');
 const { log } = require('./log');
 const { ROLE_FROM_POSITION } = require('./util');
 const opgg = require('./opgg');
+const jungle = require('./jungle');
 
 const QUEUES = {
   400: 'Normal (reclutamiento)', 420: 'Clasificatoria Solo/Duo', 430: 'Normal (a ciegas)', 440: 'Clasificatoria Flexible',
@@ -375,8 +376,21 @@ class Profile extends EventEmitter {
     return {
       matchId, summary,
       opponent: opp ? { championId: opp.championId, riotId: `${opp.riotIdGameName}#${opp.riotIdTagline}` } : null,
+      ...this.extras(match, timeline, me, opp, summary.role),
       timeline: series, at10: at(10), at15: at(15), deaths, comparison,
       tips: Profile.tips(summary, me, at(10), at(15), deaths, comparison),
+    };
+  }
+
+  // Objetivos epicos, objetivos personales (training.js) y, en jungla, la primera limpieza de los dos
+  extras(match, timeline, me, opp, role) {
+    if (!timeline || !RIFT.includes(match.info.queueId)) return {};
+    const clear = p => p ? jungle.firstClear(timeline, p.participantId) : null;
+    return {
+      objectives: jungle.objectives(timeline, me.participantId),
+      backs: jungle.backs(timeline, me.participantId),
+      jungle: role === 'jungle' ? { me: clear(me), rival: clear(opp) } : null,
+      goals: this.checkGoals?.(jungle.metricsOf(match, timeline, me), role) || [],
     };
   }
 

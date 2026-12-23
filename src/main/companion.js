@@ -13,6 +13,8 @@ const { RiotApi } = require('./riot');
 const { Profile } = require('./profile');
 const { Coach } = require('./coach');
 const { OtpBuilds } = require('./otp');
+const { Training } = require('./training');
+const { CAMP_TIMES } = require('./objectives');
 const { ROLE_FROM_POSITION } = require('./util');
 const { log } = require('./log');
 
@@ -64,6 +66,9 @@ class Companion extends EventEmitter {
     this.live = new LiveGame(this.champions, config);
     this.scouting = new Scouting(this.riot);
     this.profile = new Profile(this.riot, dir);
+    this.training = new Training({ riot: this.riot, profile: this.profile, otp: this.otp, config, dir, isBusy: () => this.inGame });
+    this.training.on('change', s => this.emit('training', s));
+    this.profile.checkGoals = (metrics, role) => this.training.checkGoals(metrics, role);
 
     this.recommender.on('change', rows => this.emit('recs', rows));
     this.draft.on('change', s => { this.emit('draft', s); this.refreshCounterBans(); });
@@ -71,6 +76,11 @@ class Companion extends EventEmitter {
     this.scouting.on('change', s => this.emit('scouting', s));
     this.profile.on('change', s => {
       this.emit('profile', s);
+      // Con el perfil al dia (al abrir o tras una partida) se analizan las partidas nuevas
+      if (s?.updatedAt && !s.loading && s.updatedAt !== this.trainedAt) {
+        this.trainedAt = s.updatedAt;
+        this.training.refresh();
+      }
       this.otp.prioritize((s?.champions || []).slice(0, 10).map(c => c.championId));
     });
     this.profile.on('postgame', s => this.emit('postgame', s));
@@ -444,6 +454,14 @@ class Companion extends EventEmitter {
         return this.coach.analyze(await this.profile.analyze(args.matchId));
       case 'askDraftCoach':
         return this.coach.draftAdvice(this.draft.state, this.recommender.rows, await this.draft.pool(this.draft.state.role));
+      case 'trainingReport':
+        return { ...this.training.report(args), times: { ...this.live.times(), camps: CAMP_TIMES } };
+      case 'mainClears':
+        return this.training.mainClears(args.championId);
+      case 'setGoals':
+        return this.training.setGoals(args.goals);
+      case 'askTrainingPlan':
+        return this.coach.trainingPlan(this.training.report({ role: args.role }));
       case 'patchNotes': {
         // Notas del ultimo parche extraidas sin IA; tu rol y tus campeones mas jugados solo sirven para destacarlos
         const { PatchNotes } = require('./patchnotes');
@@ -563,6 +581,7 @@ class Companion extends EventEmitter {
       live: this.live.state,
       profile: this.profile.state,
       postgame: this.profile.postgame,
+      training: this.training.status,
     };
   }
 }

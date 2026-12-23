@@ -7,6 +7,7 @@ const https = require('https');
 const { EventEmitter } = require('events');
 const { DEFAULT_TIMES, DRAGON_TYPES, LANES, LANE_NAMES, NOTIFY_BEFORE, NOTIFY_KEYS } = require('./objectives');
 const { liveContext } = require('./buildsets');
+const { CsMeter } = require('./csmeter');
 const { log } = require('./log');
 
 const ORDER_POS = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
@@ -64,6 +65,7 @@ class LiveGame extends EventEmitter {
     this.csAuto = null;
     this.csRequested = false;
     this.warned = new Set();
+    this.csMeter = new CsMeter();
     this.lanesLogged = new Set();
     this.hudScale = this.readHudScale();
     this.timer = setInterval(() => this.poll().catch(() => { }), 1000);
@@ -158,8 +160,17 @@ class LiveGame extends EventEmitter {
     const name = p => this.champions.name(this.championIdOf(p)) || p.championName;
     const sign = n => `${n >= 0 ? '+' : ''}${n}`;
     log(`partida ${Math.floor(gameTime / 60)}:${String(Math.floor(gameTime % 60)).padStart(2, '0')}: ` +
-      players.map(p => `${p.team}/${p.position || '-'} ${name(p)} ${value(p)} oro ${p.scores?.creepScore ?? '?'} cs`).join(' | '));
+      players.map(p => `${p.team}/${p.position || '-'} ${name(p)} ${value(p)} oro ${p.scores?.creepScore ?? '?'} cs (~${this.csOf(p, gameTime)})`).join(' | '));
     log('partida lineas: ' + lanes.map(l => `${l.position} ${sign(l.diff)} oro ${sign(l.csDiff)} cs`).join(' | '));
+  }
+
+  // CS estimado: el juego lo da de 10 en 10 (csmeter.js)
+  csOf(p, gameTime) {
+    return this.csMeter ? this.csMeter.get(LiveGame.playerKey(p), gameTime) : p.scores?.creepScore || 0;
+  }
+
+  static playerKey(p) {
+    return `${p.team}|${p.riotId || p.summonerName || ''}|${p.rawChampionName || p.championName}`;
   }
 
   championIdOf(p) {
@@ -276,17 +287,17 @@ class LiveGame extends EventEmitter {
       }
     }
 
-    // El heraldo no reaparece y se va cuando sale el siguiente objetivo de la fosa superior
-    // (Atakhan hasta 2025, el baron desde el parche 26.1)
-    const resolve = o => {
+    // Las larvas y el heraldo no reaparecen y se van si nadie los mata (leaveAt)
+    const resolve = (o, leaveAt) => {
       if (o.state === 'gone') return o;
+      if (leaveAt && gameTime >= leaveAt) return { ...o, state: 'gone', spawnAt: null };
       return o.spawnAt != null && gameTime >= o.spawnAt ? { ...o, state: 'alive', spawnAt: null } : o;
     };
     const objectives = [
       { key: 'dragon', label: 'Dragón', ...resolve(dragon) },
       ...(elder ? [{ key: 'elder', label: 'Dragón Ancestral', ...resolve(elder) }] : []),
-      { key: 'grubs', label: 'Larvas del vacío', ...resolve(grubs) },
-      { key: 'herald', label: 'Heraldo', ...resolve(herald) },
+      { key: 'grubs', label: 'Larvas del vacío', ...resolve(grubs, T.grubsLeave) },
+      { key: 'herald', label: 'Heraldo', ...resolve(herald, T.heraldLeave) },
       ...(T.atakhan ? [{ key: 'atakhan', label: 'Atakhan', ...resolve(atakhan) }] : []),
       { key: 'baron', label: 'Barón', ...resolve(baron) },
       ...Object.values(inhibs).filter(i => i.spawnAt > gameTime).map(i => ({
@@ -294,10 +305,6 @@ class LiveGame extends EventEmitter {
         detail: i.owner === 'ally' ? 'Vuestro' : 'Enemigo', state: 'respawning', spawnAt: i.spawnAt, team: i.owner,
       })),
     ].map(o => ({ detail: null, team: null, ...o }));
-    if (objectives.find(o => o.key === (T.atakhan ? 'atakhan' : 'baron'))?.state !== 'pending') {
-      const h = objectives.find(o => o.key === 'herald');
-      if (h.state === 'alive') h.state = 'gone';
-    }
 
     // ---- Aviso 90 s antes de que salga dragon, baron, larvas o heraldo (el overlay no muestra timers) ----
     let notify = null;
@@ -338,14 +345,14 @@ class LiveGame extends EventEmitter {
     gold.diff = gold.ally - gold.enemy;
 
     // Oro y CS por linea contra el rival de la misma posicion; el overlay lo ensena al mantener Tab
+    if (this.csMeter) for (const p of players) this.csMeter.add(LiveGame.playerKey(p), p.scores?.creepScore || 0, gameTime);
     const side = mine => players.filter(p => (p.team === myTeam) === mine);
     const allies = LiveGame.byPosition(side(true)), enemies = LiveGame.byPosition(side(false));
     const lanes = ORDER_POS.map(pos => {
       const a = allies.get(pos), e = enemies.get(pos);
       if (!a || !e) return null;
       const ag = value(a), eg = value(e);
-      // El juego solo actualiza el CS del marcador de 10 en 10: la diferencia es aproximada
-      const ac = a.scores?.creepScore || 0, ec = e.scores?.creepScore || 0;
+      const ac = this.csOf(a, gameTime), ec = this.csOf(e, gameTime);
       return {
         position: pos, isMe: a === me,
         // riotId: para cruzarlo con el scouting (maestria, posicion y premades en el Tab)
@@ -356,7 +363,7 @@ class LiveGame extends EventEmitter {
     }).filter(Boolean);
     this.logLanes(gameTime, players, lanes, value);
 
-    const csTotal = me?.scores?.creepScore || 0;
+    const csTotal = me ? this.csOf(me, gameTime) : 0;
     // Automatico (por defecto) si hay datos de U.GG; si no, el de Ajustes
     const auto = cfg.csAuto !== false && this.csAuto ? this.csAuto : null;
     const cs = {

@@ -10,7 +10,7 @@ const { TabWatcher, gameFocused } = require('./keys');
 const { initUpdater, consumeShowMark } = require('./updater');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
-const CHANNELS = ['state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'otp'];
+const CHANNELS = ['state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'otp', 'training'];
 
 let win = null;
 let overlay = null;
