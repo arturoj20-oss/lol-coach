@@ -134,7 +134,7 @@ function coherentBuilds(base, guide, items, minGames = 0) {
       context: contextItems(kind, items, popularity, core.ids),
       // Solo se usa en support (itemSetFor); supportTop: la mejora mas jugada, si hay datos
       support: supportUpgrades(items, popularity), supportTop: supportTopOf(items, popularity),
-      games: core.play, winRate: rate(core), general,
+      games: core.play, winRate: rate(core), general, coreGames: core.play, coreWinRate: rate(core),
       runeGames: page?.play ?? null, runeWinRate: page ? rate(page) : null,
     };
   });
@@ -201,7 +201,10 @@ function buildsByKeystone(base, guide, items, max = 4) {
     const core = cores.find(c => fits(runeKind, coreKind(c.ids, items)));
     if (!core) return null;
     const [opt] = coherentBuilds(base, { ...guide, runes: [page], core_items: [core, ...cores.filter(c => c !== core)] }, items);
-    return opt ? { ...opt, runeGames: page.play, runeWinRate: page.play ? page.win / page.play : null } : null;
+    if (!opt) return null;
+    // Varias runas comparten el nucleo mas jugado: sus partidas son las de la pagina, no las de los objetos
+    const winRate = page.play ? page.win / page.play : null;
+    return { ...opt, games: page.play, winRate, runeGames: page.play, runeWinRate: winRate };
   }).filter(Boolean);
 }
 

@@ -302,6 +302,9 @@ function otpMatches(otp, title = 'Partidas de esta build') {
     <div class="otp-m-list">${list.map(row)}</div></details>`;
 }
 
+// Dato de una parte de la build (runas u objetos), junto a su titulo
+const partStat = (wr, games, tip) => games ? html` <span class="bp-hstat num" data-tip="${tip}">${pctOr(wr)} · ${fmt.int(games)}</span>` : '';
+
 function buildPanel({ options = [], chosen = 0, act, base, vs, sort = 'best', flags = null, extraHead = '', otpInfo = null }) {
   const o = options[chosen] || null;
   const own = k => (o?.[k]?.length ? o[k] : base?.[k]);
@@ -356,10 +359,10 @@ function buildPanel({ options = [], chosen = 0, act, base, vs, sort = 'best', fl
       ${o ? otpMatches(o.otp) : ''}
       ${variants}
       <div class="bp-grid">
-        <section class="bp-sec bp-runes"><h4 class="bp-h">Runas</h4>${runesView(b.runes)}</section>
+        <section class="bp-sec bp-runes"><h4 class="bp-h">Runas${o ? partStat(o.runeWinRate, o.runeGames, 'Victorias y partidas con esta página de runas') : ''}</h4>${runesView(b.runes)}</section>
         <div class="bp-col">
           ${b.spells?.length ? html`<section class="bp-sec"><h4 class="bp-h">Hechizos</h4><div class="item-row">${b.spells.map(id => icon('spell', id, { size: 34 }))}</div></section>` : ''}
-          <section class="bp-sec"><h4 class="bp-h">Objetos</h4>
+          <section class="bp-sec"><h4 class="bp-h">Objetos${o ? partStat(o.coreWinRate, o.coreGames, 'Victorias y partidas con este núcleo, con cualquier runa. Suele salir más alto: solo cuenta a quien llega a completarlo') : ''}</h4>
             ${itemsBlocks(b)}
           </section>
         </div>

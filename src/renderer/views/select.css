@@ -453,3 +453,5 @@
 .sel-ai .ai-text { max-height: 340px; overflow-y: auto; }
 .sel-ai .ai-text.old { opacity: .6; }
 .sel-ai .ai-text h4:first-child { margin-top: 0; }
+
+.bp-hstat { margin-left: 6px; color: var(--text-muted); font-weight: 400; }
