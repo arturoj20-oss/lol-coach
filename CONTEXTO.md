@@ -191,7 +191,9 @@ Fuentes de datos: LCU, Live Client Data (`127.0.0.1:2999`), Riot API, MCP públi
   - **Mains:** un corte de red o una clave caducada ya no pierde partidas; los últimos 30 días cuentan desde el último dato (los incluidos en la app son de finales de octubre).
   - `npm run check` compara canales y acciones entre la interfaz y el proceso principal; `release.ps1` no publica si falla.
 - 23/12: **publicada la v1.2.18** (arreglo del consejo del coach, % de U.GG y revisión completa). Lo marcado como «sin publicar» va en ella. Los datos de mains incluidos son los mismos de la 1.2.17.
-- 23/12, **datos de mains regenerados** (petición del usuario), en main para la próxima versión: 173 campeones, 504 mains y 430.174 partidas hasta el 22/12 (antes, 30 campeones hasta finales de octubre). Añaden unos 10 MB al instalador. El programa de fondo ya terminó y se quitó solo de Inicio.
+- 23/12, **datos de mains regenerados** (petición del usuario), en la v1.2.19: 173 campeones, 504 mains y 430.174 partidas hasta el 22/12 (antes, 30 campeones hasta finales de octubre). Añaden unos 10 MB al instalador. El programa de fondo ya terminó y se quitó solo de Inicio.
   - Sin mains: Nunu, Kog'Maw, Rek'Sai, Renata y Wukong, por el nombre con el que se pedían a OP.GG (arreglado en la 1.2.18; se descargan con la app abierta).
-  - Cargarlos todos al arrancar ocupa unos 170 MB de memoria. Propuesto al usuario, sin decidir: cargar solo el campeón que se consulta. Portar a Rust, desaconsejado.
+  - **Memoria** (aprobado por el usuario): las partidas de mains se leen al pedirlas y solo se guardan las de 6 campeones (`KEEP_RECORDS` en `otp.js`). La carga baja de 272 a 8 MB y de 2,1 a 0,5 s, con los mismos resultados en los 173 campeones.
+  - Portar a Rust: consultado por el usuario y desaconsejado (la CPU ya es mínima y las esperas son de red). Otras mejoras posibles, sin decidir: cerrar de verdad la ventana en la bandeja (unos 80 MB) y crear el overlay solo en partida (unos 45 MB).
+- 23/12: **publicada la v1.2.19** (datos de mains de todos los campeones y menos memoria).
 - **Revisar con el parche 27.1** (previsto hacia el 07/01/2027): tiempos de campamentos y objetivos (`objectives.js`) y si la primera limpieza sigue leyéndose igual (`jungle.js`).

@@ -101,6 +101,10 @@ const App = {
       '<b>Builds y explorador</b>: cada runa muestra sus propias partidas y % de victorias, y el tier es el de la línea elegida.',
       'Se conserva la build que elijas aunque se revelen enemigos, y muchos arreglos más en el historial, el overlay y el cambio de cuenta.',
     ],
+    '1.2.19': [
+      '<b>Mains de todos los campeones</b>: builds y enfrentamientos de 504 mains, con partidas hasta el 22 de diciembre y sin necesitar clave de Riot. Solo faltan Nunu, Kog\'Maw, Rek\'Sai, Renata y Wukong.',
+      'La app gasta bastante <b>menos memoria</b> y arranca antes.',
+    ],
   },
 
   whatsNew() {

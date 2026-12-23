@@ -13,6 +13,8 @@
 // Almacenamiento: un archivo por campeon. Los que vienen con la app (data/mains/{id}.json.gz, solo
 // lectura, se generan con scripts/export-mains.js) se juntan al arrancar con los descargados en este
 // equipo (cache/mains/{id}.json), que son los unicos que se escriben.
+// En memoria: las fichas y los jugadores de todos, pero las partidas solo de los KEEP_RECORDS campeones
+// usados mas recientemente (todas ocupan unos 170 MB); el resto se lee de su archivo al pedirlo.
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -46,6 +48,8 @@ const BUNDLED_DIR = path.join(__dirname, '..', '..', 'data', 'mains');
 const LOCK_FILE = '.worker.lock';   // { pid, at } del programa de fondo
 const FOCUS_FILE = '.focus.json';   // { focus, priority } que la app le pasa
 const LOCK_STALE = 3 * 60000;
+const KEEP_RECORDS = 6;             // campeones con sus partidas en memoria
+const RECORDS_AT = ',"records":[';  // en los archivos, las partidas van al final (fileOf)
 
 const recKey = r => `${r.m}|${r.p}`;
 
@@ -59,7 +63,8 @@ class OtpBuilds extends EventEmitter {
     this.dir = path.join(dir, 'cache', 'mains');
     this.bundledDir = bundledDir;
     this.data = { champs: {}, players: {} };
-    this.recs = new Map();       // championId -> partidas de sus mains
+    this.recs = new Map();       // championId -> partidas de sus mains (solo los ultimos usados)
+    this.stored = new Set();     // campeones con archivo
     this.changed = new Set();    // campeones con cambios sin guardar
     this.mtimes = new Map();     // archivo -> fecha de modificacion al leerlo (recargas del programa de fondo)
     this.isWorker = false;       // true en scripts/mains-worker.js
@@ -73,27 +78,53 @@ class OtpBuilds extends EventEmitter {
     this.load(legacy ? path.join(dir, 'cache', 'otp.json') : null);
   }
 
-  recordsOf(championId) {
+  // Partidas de un campeon, del archivo si no estan en memoria. strict: lanza si su archivo existe y no se
+  // puede leer (para no guardar encima); sin strict, se sigue con lo que haya
+  recordsOf(championId, strict = false) {
     let list = this.recs.get(championId);
-    if (!list) this.recs.set(championId, list = []);
+    if (list) {
+      this.recs.delete(championId);
+    } else {
+      list = [];
+      try { addRecords(list, this.readFile(championId, true)?.records); } catch (e) { log(`otp: datos incluidos de ${championId}: ${e.message}`); }
+      try {
+        addRecords(list, this.readFile(championId, false)?.records);
+      } catch (e) {
+        log(`otp: no se pudieron leer las partidas de ${championId} (${e.message})`);
+        if (strict) throw e;
+        return list;   // sin guardarlo en memoria: se vuelve a intentar la proxima vez
+      }
+    }
+    // Al final, como el mas reciente. Los que tienen cambios sin guardar no se sueltan
+    this.recs.set(championId, list);
+    for (const id of this.recs.keys()) {
+      if (this.recs.size <= KEEP_RECORDS) break;
+      if (id !== championId && !this.changed.has(id)) this.recs.delete(id);
+    }
     return list;
   }
 
-  allRecords() {
-    return [...this.recs.values()].flat();
+  // Archivo de un campeon (bundled: el que viene con la app), o null si no hay. meta: sin las partidas
+  readFile(id, bundled, meta = false) {
+    let raw;
+    try {
+      raw = fs.readFileSync(path.join(bundled ? this.bundledDir : this.dir, bundled ? `${id}.json.gz` : `${id}.json`));
+    } catch (e) {
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    }
+    const text = (bundled ? zlib.gunzipSync(raw) : raw).toString('utf8');
+    const at = meta ? text.indexOf(RECORDS_AT) : -1;
+    return JSON.parse(at < 0 ? text : `${text.slice(0, at)}}`);
   }
 
-  // Junta un archivo de campeon ({ champ, players, records }) con lo cargado; over: lo suyo manda
-  // (los datos de este equipo pisan a los de la app, que pueden ser mas antiguos)
+  // Junta la ficha y los jugadores de un archivo con lo cargado; over: lo suyo manda (los datos de este
+  // equipo pisan a los de la app, que pueden ser mas antiguos)
   merge(id, file, over) {
+    this.stored.add(id);
     if (file.champ) this.data.champs[id] = over || !this.data.champs[id] ? file.champ : this.data.champs[id];
     for (const [puuid, p] of Object.entries(file.players || {})) {
       if (over || !this.data.players[puuid]) this.data.players[puuid] = p;
-    }
-    const list = this.recordsOf(id);
-    const have = new Set(list.map(recKey));
-    for (const r of file.records || []) {
-      if (r.v === RECORD_VERSION && r.t >= SEASON_START && !have.has(recKey(r))) { list.push(r); have.add(recKey(r)); }
     }
   }
 
@@ -104,12 +135,16 @@ class OtpBuilds extends EventEmitter {
       let names = [];
       try { names = fs.readdirSync(dir).filter(f => f.endsWith(gz ? '.json.gz' : '.json')); } catch { return; }
       for (const f of names) {
+        const id = Number(f.split('.')[0]);
+        if (!id) continue;
         try {
           if (!gz) this.mtimes.set(f, fs.statSync(path.join(dir, f)).mtimeMs);
-          const raw = fs.readFileSync(path.join(dir, f));
-          this.merge(Number(f.split('.')[0]), JSON.parse((gz ? zlib.gunzipSync(raw) : raw).toString('utf8')), !gz);
+          const file = this.readFile(id, gz, true);
+          if (file) this.merge(id, file, !gz);
         } catch (e) {
           log(`otp: no se pudo leer ${f} (${e.message})`);
+          // Estropeado: se aparta para poder guardar otra vez ese campeon
+          if (!gz && e instanceof SyntaxError) try { fs.renameSync(path.join(dir, f), path.join(dir, `${f}.bad`)); } catch { }
         }
       }
     };
@@ -131,7 +166,7 @@ class OtpBuilds extends EventEmitter {
 
   // Campeones con datos (ficha o partidas)
   storedIds() {
-    return [...new Set([...Object.keys(this.data.champs).map(Number), ...[...this.recs.entries()].filter(([, l]) => l.length).map(([id]) => id)])];
+    return [...new Set([...Object.keys(this.data.champs).map(Number), ...this.stored])];
   }
 
   // otp.json (v1-v3): se conservan las partidas de esta season con el formato actual, sus jugadores y,
@@ -148,8 +183,9 @@ class OtpBuilds extends EventEmitter {
         if (p.champ !== id) continue;
         players[puuid] = d.version === DATA_VERSION ? p : { name: p.name || null, region: p.region, champ: p.champ, main: false };
       }
-      this.merge(id, { champ: d.version === DATA_VERSION ? d.champs?.[id] : undefined, players, records: byChamp.get(id) || [] }, true);
+      this.merge(id, { champ: d.version === DATA_VERSION ? d.champs?.[id] : undefined, players }, true);
       this.changed.add(id);
+      addRecords(this.recordsOf(id), byChamp.get(id));
     }
     this.save();
     try { fs.renameSync(file, `${file}.old`); } catch { }
@@ -161,17 +197,18 @@ class OtpBuilds extends EventEmitter {
   save() {
     this.dirty = 0;
     if (!this.changed.size) return;
-    try {
-      fs.mkdirSync(this.dir, { recursive: true });
-      for (const id of this.changed) {
+    for (const id of [...this.changed]) {
+      try {
         const file = path.join(this.dir, `${id}.json`);
-        fs.writeFileSync(`${file}.tmp`, JSON.stringify(this.fileOf(id)));
+        const text = JSON.stringify(this.fileOf(id));
+        fs.mkdirSync(this.dir, { recursive: true });
+        fs.writeFileSync(`${file}.tmp`, text);
         fs.renameSync(`${file}.tmp`, file);
         this.mtimes.set(`${id}.json`, fs.statSync(file).mtimeMs);
+        this.changed.delete(id);
+      } catch (e) {
+        log(`otp: no se pudo guardar ${id} (${e.message})`);
       }
-      this.changed.clear();
-    } catch (e) {
-      log(`otp: no se pudo guardar (${e.message})`);
     }
   }
 
@@ -232,7 +269,8 @@ class OtpBuilds extends EventEmitter {
         if (this.mtimes.get(f) === mtime) continue;
         this.mtimes.set(f, mtime);
         const id = Number(f.split('.')[0]);
-        this.merge(id, JSON.parse(fs.readFileSync(path.join(this.dir, f), 'utf8')), true);
+        this.merge(id, this.readFile(id, false, true), true);
+        this.recs.delete(id);   // se leen otra vez al pedirlas
         this.emit('update', id);
       } catch { }
     }
@@ -247,7 +285,7 @@ class OtpBuilds extends EventEmitter {
   // Lo que se guarda de un campeon: su ficha (candidatos y mains), sus jugadores y sus partidas
   fileOf(id) {
     const players = Object.fromEntries(Object.entries(this.data.players).filter(([, p]) => p.champ === id));
-    return { version: DATA_VERSION, champ: this.data.champs[id], players, records: this.recordsOf(id) };
+    return { version: DATA_VERSION, champ: this.data.champs[id], players, records: this.recordsOf(id, true) };
   }
 
   // Resumen para Ajustes
@@ -259,7 +297,7 @@ class OtpBuilds extends EventEmitter {
     const curMains = (cur?.mains || []).map(id => this.data.players[id]).filter(Boolean);
     return {
       running: this.running && !this.paused, worker: this.watching, mains: mains.length, ready, total: ids.length,
-      games: [...this.recs.values()].reduce((n, l) => n + l.length, 0),
+      games: Object.values(this.data.players).reduce((n, p) => n + (p.onChamp || 0), 0),
       current: this.current ? {
         championId: this.current,
         fetched: curMains.reduce((n, p) => n + (p.fetched || 0), 0),
@@ -303,7 +341,10 @@ class OtpBuilds extends EventEmitter {
       // Con el programa de fondo activo, la app solo recarga lo suyo y le pasa sus prioridades
       if (!this.isWorker && this.workerAlive()) {
         // Lo que la app tuviera sin guardar se descarta: manda lo que guarde el programa de fondo
-        if (!this.watching) this.changed.clear();
+        if (!this.watching) {
+          for (const id of this.changed) { this.recs.delete(id); this.mtimes.delete(`${id}.json`); }
+          this.changed.clear();
+        }
         this.watching = true;
         this.writeFocus();
         this.reloadChanged();
@@ -469,6 +510,7 @@ class OtpBuilds extends EventEmitter {
   async fetchBatch(championId, puuid, p) {
     const [, routing] = PLATFORMS[p.region];
     const own = await this.keyPuuid(puuid, p);
+    this.recordsOf(championId, true);   // si no se puede leer su archivo, no se descarga nada
     for (let n = 0; n < PER_STEP && p.queue.length; n++) {
       // Sale de la cola cuando Riot responde: un corte de red o una clave caducada no pierden partidas
       const id = p.queue[0];
@@ -482,10 +524,12 @@ class OtpBuilds extends EventEmitter {
         p.rechecked = true;
         return true;
       }
+      const recs = this.recordsOf(championId, true);
+      this.changed.add(championId);   // antes de tocar nada: asi no se sueltan de memoria sin guardar
       p.queue.shift();
       p.fetched = (p.fetched || 0) + 1;
       const rec = summarize(m, own, puuid);
-      if (rec && rec.c === p.champ) { this.recordsOf(championId).push(rec); p.onChamp = (p.onChamp || 0) + 1; }
+      if (rec && rec.c === p.champ) { addRecords(recs, [rec]); p.onChamp = (p.onChamp || 0) + 1; }
     }
     this.changed.add(championId);
     // Ya no lo juega lo suficiente: deja de ser main (sus partidas con el campeon se quedan)
@@ -593,6 +637,14 @@ function summarize(m, puuid, as = puuid) {
     // Huecos 0-5 en orden: un objeto nuevo va al primer hueco libre, asi que se parece al orden de compra
     i: [0, 1, 2, 3, 4, 5].map(n => me[`item${n}`] || 0),
   };
+}
+
+// Anade partidas a una lista, sin repetir y solo las de esta season con el formato actual
+function addRecords(list, records) {
+  const have = new Set(list.map(recKey));
+  for (const r of records || []) {
+    if (r.v === RECORD_VERSION && r.t >= SEASON_START && !have.has(recKey(r))) { list.push(r); have.add(recKey(r)); }
+  }
 }
 
 function groupBy(list, key) {
