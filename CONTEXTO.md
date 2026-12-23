@@ -178,4 +178,5 @@ Fuentes de datos: LCU, Live Client Data (`127.0.0.1:2999`), Riot API, MCP públi
   - Métricas nuevas para líneas y support (muertes con el jungla rival, bajas en otras líneas, asesinatos en solitario, daño del equipo, centinelas destruidos) y consejos por rol: antes estaban escritos para jungla.
   - Comprobado con 141 partidas de la caché en los cinco roles.
 - 23/12, **baneos por línea** (`config.banLists`, aprobado por el usuario): hasta 5 por línea en Ajustes › Selección de campeones. Se banea el primero libre que no quiera un compañero; después, el general. Lo elegido en la app durante la selección va antes. Probado con una sesión simulada, no en una selección real.
+- 23/12: **publicada la v1.2.17** (CS del Tab, sinergia de dúo, Entrenar, coach automático y baneos por línea). Todo lo marcado hoy como «sin publicar» va en ella; sigue sin probar en una selección ni en una partida reales.
 - **Revisar con el parche 27.1** (previsto hacia el 07/01/2027): tiempos de campamentos y objetivos (`objectives.js`) y si la primera limpieza sigue leyéndose igual (`jungle.js`).
