@@ -45,7 +45,8 @@ Contrato completo entre interfaz y proceso principal: `docs/ui-contract.md`. Dis
 | `live.js` | `LiveGame`: `poll`, `compute` (todo el cálculo de partida; oro = valor de objetos sin consumibles ni abalorio), `byPosition` (emparejar líneas: posición del juego, si no Aplastar → jungla, objeto de apoyo → support, resto por orden), `logLanes` (oro y CS de los 10 en `log.txt` cada 5 min), `nextSkill`, `readHudScale` |
 | `csmeter.js` | `CsMeter`: CS estimado entre los saltos de 10 en 10 del Live Client (lo usa `live.csOf`) |
 | `jungle.js` | Lectura de una partida, sin red: `firstClear` (inicio, campamentos por minuto y tipo de ruta), `objectives`, `backs`, `metricsOf` (cifras de `training.js`) |
-| `training.js` | `Training`: `refresh` (resume las últimas clasificatorias), `report` (foco, medias, objetivos, rutas y sesiones), `mainClears`, `setGoals`, `checkGoals`; `METRICS` define cada métrica |
+| `phases.js` | La partida por tramos (0-7, 7-14, 14-21, 21-28, 28+) en los cinco roles, sin red: `PHASE_METRICS` (qué cuenta en cada rol), `phasesOf`, `duel` (parte de las cifras que ganas al rival), `versus` (post-partida), `isRoam`/`laneAt` |
+| `training.js` | `Training`: `refresh` (resume las últimas clasificatorias), `report` (foco, medias, objetivos, rutas y sesiones), `mainClears`, `setGoals`, `checkGoals`; `METRICS` define cada métrica (roles y consejo por rol); `phaseStats` (tramos), `poolStats` (principales frente al resto), `trendOf` (media móvil de 20). Al cambiar lo que se guarda por partida, subir `VERSION` |
 | `objectives.js` | `DEFAULT_TIMES`, `CAMP_TIMES`, `NOTIFY_BEFORE`, `NOTIFY_KEYS`, `LANES` |
 | `keys.js` | `TabWatcher` (koffi + `GetAsyncKeyState`), `gameFocused` (ventana del juego en primer plano) |
 | `scouting.js` | `Scouting.start(puuid)`: espectador, liga, maestría, posiciones recientes (`recentPositions`, OP.GG) y premades (`markPremades`, async: comprueba en `riot.match` que iban en el mismo equipo); `sampleScouting` para «Probar overlay» |
@@ -67,9 +68,9 @@ Contrato completo entre interfaz y proceso principal: `docs/ui-contract.md`. Dis
 | `util.js` | `html` (plantilla con escape), `setHtml` (no toca el DOM si no hay cambios), `hydrate` (`data-vars`), `fmt`, `Dd`, `icon`, `objIcon`, nombres de rangos y roles |
 | `ui.js` | `Tip`, `Theme`, `Seg`, `Expand`, `ChampPicker`, gráficas SVG (`lineChart`, con `bands` para colorear por rango; `diffChart`, `ring`, `deathMap`, `compareBar`) y estados vacío y cargando |
 | `views/home.js` | Inicio: perfil, LP (`renderLp`, periodos `LP_RANGES`, colores `TIER_BANDS`) y Cliente (invitaciones, elegir cola y posiciones en `lobbyBlock`, buscar, «Próxima selección») |
-| `views/select.js` | Campeones: Mi selección y el explorador; `champButtons` (Fijar/Bloquear), `buildPanel` (maestro-detalle de builds), `runesView`, `skillsView`, `itemLayout`, `contextBlock` |
+| `views/select.js` | Campeones: Mi selección y el explorador; `champButtons` (Fijar/Bloquear), `renderPool` (aviso de campeón fuera de tus principales), `buildPanel` (maestro-detalle de builds), `runesView`, `skillsView`, `itemLayout`, `contextBlock` |
 | `views/history.js` | Historial y análisis post-partida con el coach (`miniMarkdown`) |
-| `views/train.js` | Entrenar: foco, objetivos, medias, rutas, sesiones, plan con IA y tiempos del mapa. `routeMap`, `metricValue` y `goalText` los usan también el Historial (`goalsBlock`, `clearBlock`, `objectivesBlock`) y la selección (`renderRoute`) |
+| `views/train.js` | Entrenar: foco, objetivos, tramos (`phasesCard`), medias, evolución (`trendCard`/`drawTrend`), campeones (`poolCard`), rutas, sesiones, plan con IA y tiempos del mapa. `routeMap`, `metricValue` y `goalText` (y `phaseTabs`, en `phasesBlock`) los usan también el Historial (`goalsBlock`, `clearBlock`, `objectivesBlock`) y la selección (`renderRoute`) |
 | `views/patch.js` | Notas del parche: filtros, veredictos y «Tus campeones» |
 | `views/settings.js` | Ajustes; tarjeta de reportes (`reportOpts`, `reportPreview`, `sendReport`); easter egg `devOptions` («Activar Características de Coach Remoto con IA» → `App.rickroll`) |
 | `theme.css`, `app.css`, `views/*.css` | Estilos: tokens en `theme.css` y uno por vista |

@@ -1,4 +1,4 @@
-// Vista Entrenar: en que centrarte, objetivos personales, tendencias contra tus rivales, rutas de jungla,
+// Vista Entrenar: en que centrarte, tramos de la partida, campeones, evolucion, objetivos personales, tendencias contra tus rivales, rutas de jungla,
 // sesiones y chuleta de tiempos. Los datos los prepara training.js (accion trainingReport)
 'use strict';
 
@@ -54,12 +54,33 @@ function routeRows(stats, minRoute) {
     ${stats.types.map(r => row(ROUTE_TYPES[r.key][0], r, ROUTE_TYPES[r.key][1]))}`;
 }
 
+// Tramos de la partida (Entrenar y post-partida)
+const phaseName = p => p.to ? `Min ${p.from}-${p.to}` : `Min ${p.from}+`;
+const duelTone = s => s >= .55 ? 'win' : s <= .45 ? 'loss' : '';
+function phaseTabs(list, current, tone) {
+  return html`<div class="ph-tabs" role="group" aria-label="Tramo de la partida">${list.map(p => html`<button class="ph-tab ${p.key === current ? 'on' : ''}" data-act="phase" data-k="${p.key}" aria-pressed="${p.key === current}" ${p.score == null ? 'disabled' : ''}>
+    <span class="muted num">${phaseName(p)}</span><b class="num ${p.score == null ? 'muted' : tone(p)}">${p.score == null ? '—' : fmt.pct(p.score)}</b><span class="muted num">${p.gold == null ? 'Pocas partidas' : `${fmt.signed(Math.round(p.gold))} oro/min`}</span></button>`)}</div>`;
+}
+
+// Valor de una cifra de un tramo
+const phaseValue = (m, v) => m.digits ? fmt.dec(v) : fmt.int(Math.round(v));
+
+// Consejos generales de mapa por rol
+const MACRO = {
+  top: [['Empuja antes de moverte.', 'Si te vas con la oleada en tu lado, pierdes súbditos y placa.'], ['Guarda el Teletransporte para el siguiente objetivo', 'cuando falte poco para que salga.'], ['Si vas a un objetivo al otro lado del mapa,', 'sal con tiempo: eres quien más lejos está.'], ['En el juego medio, abre la línea contraria al objetivo', 'para que el rival tenga que elegir.']],
+  jungle: [['Lee al jungla rival por su inicio.', 'Casi todos limpian de una mejora a la otra: si sabes dónde empieza, sabes en qué lado acaba.'], ['Cuenta sus campamentos.', 'Cada uno vale 4 CS en el marcador.'], ['Un campamento no empieza a reaparecer', 'hasta que muere el último monstruo.'], ['Si el rival enseña un lado, juega el otro:', 'objetivo, torre o sus campamentos.']],
+  mid: [['Empuja y muévete.', 'Con la oleada en la torre rival, puedes ayudar al río sin perder nada.'], ['Avisa cuando tu rival desaparezca', 'y no lo sigas a ciegas: empuja y cóbrate la placa.'], ['Pon visión en los dos lados del río,', 'no solo en el que juega tu jungla.'], ['En el juego medio, recoge la oleada central', 'antes de cada agrupación.']],
+  adc: [['Vuelve a base con la oleada empujada,', 'para no perder súbditos ni placas.'], ['Tras caer la primera torre, busca la línea más segura', 'para seguir farmeando.'], ['Llega a los objetivos con tu compra hecha', 'y colócate detrás de tu primera línea.'], ['No recojas una línea lateral sin visión', 'si no ves a los asesinos rivales.']],
+  support: [['Prepara la visión del objetivo un minuto antes,', 'con tu jungla o tu medio cerca.'], ['Muévete cuando tu ADC esté a salvo:', 'al volver a base o con la oleada en tu torre.'], ['Cambia a la lente al acabar la fase de líneas', 'y limpia la zona de la próxima pelea.'], ['No entres a poner visión en solitario', 'si faltan rivales en el mapa.']],
+};
+
 // Inicio mas usado; si no hay datos, rojo
 const topStart = stats => stats?.starts?.find(s => s.key !== 'invade')?.key || null;
 
 App.register('train', {
   channels: ['training', 'state', 'champions'],
   role: null, champ: null, side: 100,
+  phase: null, metric: null,
   report: null, error: null, mains: new Map(), plan: null,
 
   mount(el) {
@@ -69,7 +90,9 @@ App.register('train', {
       const t = e.target.closest('[data-act]');
       if (!t || t.disabled) return;
       const { act, k } = t.dataset;
-      if (act === 'role') { this.role = k; this.champ = null; this.plan = null; this.load(); }
+      if (act === 'role') { this.role = k; this.champ = null; this.phase = null; this.metric = null; this.plan = null; this.load(); }
+      else if (act === 'phase') { this.phase = k; this.render(); }
+      else if (act === 'metric') { this.metric = k; this.render(); $('#trendCard')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
       else if (act === 'side') { this.side = +k; this.render(); }
       else if (act === 'goalAdd') this.saveGoals([...this.allGoals(), { key: k, target: +t.dataset.target }]);
       else if (act === 'goalDel') this.saveGoals(this.allGoals().filter(g => g.key !== k));
@@ -79,7 +102,7 @@ App.register('train', {
       else if (act === 'refresh') window.api.action('refreshProfile').catch(err => App.toast(err.message, 'error'));
       else if (act === 'plan') this.askPlan();
     });
-    el.addEventListener('change', e => { if (e.target.id === 'trainChamp') { this.champ = +e.target.value; this.load(); } });
+    el.addEventListener('change', e => { if (e.target.id === 'trainChamp') { this.champ = +e.target.value; this.load(); } if (e.target.id === 'trainMetric') { this.metric = e.target.value; this.render(); } });
   },
 
   show() { this.load(); },
@@ -152,11 +175,71 @@ App.register('train', {
         ${st.loading && st.total ? html`<span class="muted num">Analizando ${st.done} de ${st.total}</span>` : st.error ? html`<span class="warn-text">${st.error}</span>` : ''}
       </div>
       <div class="train-top">${this.focusCard(r)}${this.goalsCard(r)}</div>
+      ${this.phasesCard(r)}
       ${this.metricsCard(r)}
+      <div class="train-two">${this.trendCard(r)}${this.poolCard(r)}</div>
       ${r.routes ? this.routesCard(r) : ''}
       <div class="train-two">${this.sessionsCard(r)}${this.planCard(r)}</div>
       ${this.timesCard(r)}`);
     Seg.syncAll(box);
+    this.drawTrend(r);
+  },
+
+  // Tramos: parte de los duelos con el rival directo que ganas en cada uno
+  phasesCard(r) {
+    const list = r.phases || [];
+    const played = list.filter(p => p.score != null);
+    if (!played.length) return '';
+    // De entrada, el tramo mas flojo
+    const cur = played.find(p => p.key === this.phase) || played.reduce((a, b) => b.score < a.score ? b : a);
+    const tone = t => t == null || Math.abs(t) < 2 ? '' : t > 0 ? 'win' : 'loss';
+    return html`<div class="card"><div class="card-head"><h2>Tramos de la partida</h2><span class="sub">Cuántas de estas cifras ganas a tu rival directo en cada tramo. 50 % es ir igualados.</span></div>
+      ${phaseTabs(list, cur.key, p => tone(p.t))}
+      <table class="tr-table"><thead><tr><th scope="col">${phaseName(cur)} · <span class="num">${cur.games} partidas</span></th><th scope="col">Tú</th><th scope="col">Rival</th></tr></thead>
+      <tbody>${cur.metrics.map(m => html`<tr><th scope="row">${m.label}</th><td class="${tone(m.t)}"><b>${phaseValue(m, m.me)}</b></td><td>${phaseValue(m, m.rival)}</td></tr>`)}</tbody></table></div>`;
+  },
+
+  trendMetric(r) {
+    const list = r.metrics.filter(m => m.trend?.length);
+    return { list, cur: list.find(m => m.key === this.metric) || list.find(m => m.key === r.focus[0]?.key) || list[0] };
+  },
+
+  trendCard(r) {
+    const { list, cur } = this.trendMetric(r);
+    return html`<div class="card" id="trendCard"><div class="card-head"><h2>Evolución</h2><span class="spacer"></span>
+        ${cur ? html`<select class="select" id="trainMetric" aria-label="Métrica">${list.map(m => html`<option value="${m.key}" ${m.key === cur.key ? raw('selected') : ''}>${m.label}</option>`)}</select>` : ''}</div>
+      ${cur ? html`<div class="chart-box trend" id="trendChart"></div><p class="muted">Media de cada ${r.trendGames} partidas seguidas.${cur.trend[0].rival != null ? ' La línea discontinua es la de tus rivales.' : ''} ${cur.up ? 'Más alto es mejor.' : 'Más bajo es mejor.'}</p>`
+      : html`<p class="muted">Hacen falta unas ${(r.trendGames || 20) + 4} clasificatorias en este rol para dibujarla.</p>`}</div>`;
+  },
+
+  drawTrend(r) {
+    const el = $('#trendChart');
+    const { cur } = this.trendMetric(r);
+    if (!el || !cur) return;
+    const pts = cur.trend, rival = pts[0].rival != null ? pts.map(p => p.rival) : null;
+    const all = pts.map(p => p.me).concat(rival || []);
+    const lo = Math.min(...all), hi = Math.max(...all);
+    const step = niceStep(Math.max(hi - lo, Math.abs(hi) * .05, .01), 4);
+    const grid = [];
+    for (let i = Math.floor(lo / step); i <= Math.ceil(hi / step); i++) {
+      const v = i * step;
+      grid.push({ v, label: cur.format === 'percent' ? fmt.pct(v) : cur.signed || step >= 1 ? fmt.int(Math.round(v)) : fmt.dec(v, step < .1 ? 2 : 1) });
+    }
+    const day = t => new Date(t).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+    lineChart(el, pts.map(p => ({ y: p.me, xLabel: day(p.t), title: `Hasta el ${day(p.t)}`, text: `Tú: ${metricValue(cur, p.me)}${p.rival != null ? ` · Rival: ${metricValue(cur, p.rival)}` : ''}` })), { grid, minPad: 0, compare: rival, noDots: true });
+  },
+
+  poolCard(r) {
+    const p = r.pool;
+    if (!p) return '';
+    const row = (label, x, champ) => html`<div class="rt-row">${champ ? icon('champ', champ, { size: 26 }) : ''}<span class="grow">${label}</span><span class="num muted">${x.games} ${x.games === 1 ? 'partida' : 'partidas'}</span><b class="num rt-wr">${x.games >= r.minRoute ? fmt.pct(winRate(x)) : '—'}</b></div>`;
+    const text = p.z == null ? 'Aún no hay partidas suficientes para comparar tus principales con el resto.'
+      : p.z >= 2 ? 'Ganas claramente más con tus principales: en clasificatoria, no salgas de ellos.'
+      : p.z <= -2 ? 'Ganas claramente más fuera de tus tres más jugados: revisa si te compensa seguir con ellos.'
+      : 'La diferencia entre tus principales y el resto no es clara.';
+    return html`<div class="card"><div class="card-head"><h2>Tus campeones</h2><span class="spacer"></span><span class="sub num">${p.recent.champs} distintos en tus últimas ${p.recent.games}</span></div>
+      <p>${text}</p>${p.top.map(c => row(Dd.champName(c.championId), c, c.championId))}<div class="rt-gap"></div>
+      ${row(`Tus ${p.top.length} principales`, p.main)}${p.rest.games ? row('El resto', p.rest) : ''}</div>`;
   },
 
   focusCard(r) {
@@ -198,7 +281,7 @@ App.register('train', {
     const tone = m => m.vsRival == null || Math.abs(m.vsRival) < 2 ? '' : m.vsRival > 0 ? 'win' : 'loss';
     return html`<div class="card"><div class="card-head"><h2>Tus medias</h2><span class="sub">El rival es quien jugó tu mismo rol en esas partidas. En color, las diferencias claras.</span></div>
       <table class="tr-table"><thead><tr><th scope="col">Métrica</th><th scope="col">Tú</th><th scope="col">Rival</th><th scope="col">Al ganar</th><th scope="col">Al perder</th><th scope="col">Últimas 10</th><th></th></tr></thead>
-      <tbody>${r.metrics.map(m => html`<tr><th scope="row">${m.label}</th><td class="${tone(m)}"><b>${metricValue(m, m.me)}</b></td><td>${metricValue(m, m.rival)}</td><td>${metricValue(m, m.win)}</td><td>${metricValue(m, m.loss)}</td><td>${metricValue(m, m.recent)}</td>
+      <tbody>${r.metrics.map(m => html`<tr><th scope="row">${m.trend?.length ? html`<button class="link" data-act="metric" data-k="${m.key}" data-tip="Ver su evolución">${m.label}</button>` : m.label}</th><td class="${tone(m)}"><b>${metricValue(m, m.me)}</b></td><td>${metricValue(m, m.rival)}</td><td>${metricValue(m, m.win)}</td><td>${metricValue(m, m.loss)}</td><td>${metricValue(m, m.recent)}</td>
         <td>${m.goal && m.suggested != null && !this.allGoals().some(g => g.key === m.key) ? html`<button class="btn ghost small" data-act="goalAdd" data-k="${m.key}" data-target="${m.suggested}" ${full ? 'disabled' : ''}>Fijar objetivo</button>` : ''}</td></tr>`)}</tbody></table></div>`;
   },
 
@@ -264,11 +347,8 @@ App.register('train', {
           ${row('Azul y rojo', c.buffs.first, c.buffs.respawn)}${row('Lobos y picuchillos', c.camps.first, c.camps.respawn)}${row('Krugs y Gromp', c.late.first, c.late.respawn)}${row('Escurridizo', c.scuttle.first, c.scuttle.respawn)}
           ${row('Dragón', t.dragonFirst, t.dragonRespawn)}${row('Larvas del vacío', t.grubs, null, t.grubsLeave)}${row('Heraldo', t.herald, null, t.heraldLeave)}${row('Barón', t.baron, t.baronRespawn)}</tbody></table>
         <ul class="macro">
-          <li><b>Lee al jungla rival por su inicio.</b> Casi todos limpian de una mejora a la otra: si sabes dónde empieza, sabes en qué lado acaba.</li>
-          <li><b>Cuenta sus campamentos.</b> Cada uno vale 4 CS en el marcador.</li>
-          <li><b>Un campamento no empieza a reaparecer</b> hasta que muere el último monstruo.</li>
+          ${(MACRO[r.role] || []).map(([a, b]) => html`<li><b>${a}</b> ${b}</li>`)}
           <li><b>Vuelve a base un minuto antes del objetivo</b> y llega con objetos y visión.</li>
-          <li><b>Si el rival enseña un lado, juega el otro:</b> objetivo, torre o sus campamentos.</li>
         </ul></div></div>`;
   },
 });

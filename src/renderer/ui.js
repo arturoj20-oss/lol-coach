@@ -308,13 +308,13 @@ function niceStep(range, target) {
   return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
 }
 
-// Grafica de linea (LP). points: [{ x, y, title, text }]
+// Grafica de linea (LP). points: [{ x, y, title, text }]. opts.compare: segunda linea (discontinua), un valor por punto
 function lineChart(el, points, opts = {}) {
   if (sameChart(el, [points, opts])) return;
   mountChart(el, (W, H) => {
     if (!points.length) return setHtml(el, '');
     const pad = { l: opts.padLeft ?? 64, r: 14, t: 12, b: 24 };
-    const ys = points.map(p => p.y);
+    const ys = points.map(p => p.y).concat(opts.compare || []);
     let min = Math.min(...ys), max = Math.max(...ys);
     // Lineas de referencia: las que vengan (p. ej. divisiones) o automaticas
     let lines = opts.grid;
@@ -322,7 +322,7 @@ function lineChart(el, points, opts = {}) {
       const gv = lines.map(g => g.v);
       min = Math.min(min, ...gv);
       max = Math.max(max, ...gv);
-      const padY = Math.max(10, (max - min) * .08);
+      const padY = Math.max(opts.minPad ?? 10, (max - min) * .08);
       min -= padY; max += padY;
     } else {
       const step = niceStep(Math.max(max - min, 50), 4);
@@ -374,7 +374,7 @@ function lineChart(el, points, opts = {}) {
     }
     el.innerHTML = `<svg width="${W}" height="${H}" class="chart">
       <defs>${defs}</defs>
-      ${grid}${xl}<path d="${area}" ${areaFill}/><path d="${line}" ${lineAttr}/>${dots}
+      ${grid}${xl}<path d="${area}" ${areaFill}/><path d="${line}" ${lineAttr}/>${opts.compare ? `<path d="${opts.compare.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('')}" class="line compare"/>` : ''}${opts.noDots ? '' : dots}
       <line class="guide" y1="${pad.t}" y2="${H - pad.b}" x1="-10" x2="-10"/><rect class="hit" x="${pad.l}" y="0" width="${W - pad.l - pad.r}" height="${H}"/></svg>`;
     hoverGuide(el, n, X, i => points[i]);
   });

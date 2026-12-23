@@ -28,6 +28,17 @@ function goalsBlock(goals) {
     ${goals.map(g => html`<div class="goal-res"><span class="${g.met ? 'win' : 'loss'}">${raw(g.met ? SVG.check : SVG.cross)}</span><span class="grow">${g.label} <span class="muted">(${goalText(g).toLowerCase()})</span></span><b class="num">${metricValue(g, g.value, false)}</b></div>`)}</div>`;
 }
 
+// Tramos de la partida contra el rival directo (todos los roles)
+function phasesBlock(a, current) {
+  const list = a.phases || [];
+  if (!list.length) return '';
+  const cur = list.find(p => p.key === current) || list.reduce((x, y) => y.score < x.score ? y : x);
+  return html`<div class="card"><div class="card-head"><h2>Tramos de la partida</h2><span class="sub">Cuántas de estas cifras ganaste a tu rival directo</span></div>
+    ${phaseTabs(list, cur.key, p => duelTone(p.score))}
+    <table class="tr-table"><thead><tr><th scope="col">${phaseName(cur)}</th><th scope="col">Tú</th><th scope="col">${Dd.champName(a.opponent?.championId)}</th></tr></thead>
+    <tbody>${cur.metrics.map(m => html`<tr><th scope="row">${m.label}</th><td class="${m.won === 1 ? 'win' : m.won === 0 ? 'loss' : ''}"><b>${phaseValue(m, m.me)}</b></td><td>${phaseValue(m, m.rival)}</td></tr>`)}</tbody></table></div>`;
+}
+
 // Primera limpieza de los dos junglas, con tu posicion por minuto
 function clearBlock(a) {
   const { me, rival } = a.jungle || {};
@@ -57,6 +68,7 @@ App.register('history', {
   errors: new Map(),
   ai: new Map(),         // matchId -> { loading, text, error }
   chartKind: 'gold',
+  phase: null,           // tramo abierto; null = el peor de la partida
   filter: { result: 'all', champ: 0 },   // filtros de la lista: resultado y campeon
   tipsSeen: new Set(),
 
@@ -82,6 +94,7 @@ App.register('history', {
       else if (act === 'refresh') window.api.action('refreshProfile').catch(err => App.toast(err.message, 'error'));
       else if (act === 'settings') App.go('settings');
       else if (act === 'train') App.go('train');
+      else if (act === 'phase') { this.phase = t.dataset.k; this.renderDetail(); }
       else if (act === 'chart') { this.chartKind = t.dataset.k; this.renderDetail(); }
       else if (act === 'ai') this.askCoach(this.selected);
       else if (act === 'retry') { this.errors.delete(this.selected); this.openMatch(this.selected); }
@@ -128,6 +141,7 @@ App.register('history', {
   openMatch(matchId, analysis) {
     if (!matchId) return;
     if (analysis) this.cache.set(matchId, analysis);
+    if (this.selected !== matchId) this.phase = null;
     this.selected = matchId;
     this.renderList();
     if (!this.cache.has(matchId) && this.loadingId !== matchId) {
@@ -255,6 +269,7 @@ App.register('history', {
         ${tl?.minutes?.length ? html`<div class="chart-box diff" id="diffChart"></div>` : html`<p class="muted">Sin línea temporal para esta partida.</p>`}
       </div>
 
+      ${phasesBlock(a, this.phase)}
       ${clearBlock(a)}
       ${objectivesBlock(a.objectives)}
 

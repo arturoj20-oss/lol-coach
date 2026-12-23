@@ -7,6 +7,7 @@ const { log } = require('./log');
 const { ROLE_FROM_POSITION } = require('./util');
 const opgg = require('./opgg');
 const jungle = require('./jungle');
+const phases = require('./phases');
 
 const QUEUES = {
   400: 'Normal (reclutamiento)', 420: 'Clasificatoria Solo/Duo', 430: 'Normal (a ciegas)', 440: 'Clasificatoria Flexible',
@@ -378,15 +379,16 @@ class Profile extends EventEmitter {
       opponent: opp ? { championId: opp.championId, riotId: `${opp.riotIdGameName}#${opp.riotIdTagline}` } : null,
       ...this.extras(match, timeline, me, opp, summary.role),
       timeline: series, at10: at(10), at15: at(15), deaths, comparison,
-      tips: Profile.tips(summary, me, at(10), at(15), deaths, comparison),
+      tips: Profile.tips(summary, me, at(10), at(15), deaths, comparison, timeline ? jungle.metricsOf(match, timeline, me).gankDeaths : null),
     };
   }
 
-  // Objetivos epicos, objetivos personales (training.js) y, en jungla, la primera limpieza de los dos
+  // Tramos de la partida contra el rival, objetivos epicos, objetivos personales (training.js) y, en jungla, la primera limpieza de los dos
   extras(match, timeline, me, opp, role) {
     if (!timeline || !RIFT.includes(match.info.queueId)) return {};
     const clear = p => p ? jungle.firstClear(timeline, p.participantId) : null;
     return {
+      phases: opp && role ? phases.versus(phases.phasesOf(timeline, me), phases.phasesOf(timeline, opp), role) : [],
       objectives: jungle.objectives(timeline, me.participantId),
       backs: jungle.backs(timeline, me.participantId),
       jungle: role === 'jungle' ? { me: clear(me), rival: clear(opp) } : null,
@@ -395,15 +397,18 @@ class Profile extends EventEmitter {
   }
 
   // Consejos con reglas sencillas sobre la partida
-  static tips(s, p, at10, at15, deaths, comparison) {
+  static tips(s, p, at10, at15, deaths, comparison, ganked) {
     const tips = [];
     const mins = s.durationSec / 60;
     const cmp = label => comparison.find(c => c.label === label);
     const early = deaths.filter(d => d.t < 600).length;
-    if (early >= 2) tips.push({ severity: 'high', title: 'Mueres pronto', detail: `${early} muertes antes del minuto 10. Juega más seguro en la fase de líneas y vigila al jungla rival.` });
+    const jg = s.role === 'jungle';
+    const safer = jg ? 'Antes de invadir o alargar un gankeo, mira qué líneas pueden rotar primero.'
+      : ganked ? `En ${ganked} participó el jungla rival: pon visión en la entrada de tu línea antes de empujar.` : 'Fueron sin el jungla rival: elige mejor los intercambios.';
+    if (early >= 2) tips.push({ severity: 'high', title: 'Mueres pronto', detail: `${early} muertes antes del minuto 10. ${safer}` });
     if (s.deaths >= 8) tips.push({ severity: 'high', title: 'Demasiadas muertes', detail: `${s.deaths} muertes. Cada muerte da oro y tiempo al rival: revisa en el mapa de muertes dónde te pillan.` });
-    if (at15 && at15.goldDiff <= -1000) tips.push({ severity: 'high', title: 'Pierdes la línea', detail: `Vas ${Math.abs(at15.goldDiff)} de oro por detrás de tu rival al minuto 15.` });
-    else if (at15 && at15.goldDiff >= 1000) tips.push({ severity: 'low', title: 'Ganas la línea', detail: `+${at15.goldDiff} de oro al minuto 15. Convierte la ventaja en objetivos.` });
+    if (at15 && at15.goldDiff <= -1000) tips.push({ severity: 'high', title: jg ? 'Por detrás del jungla rival' : 'Pierdes la línea', detail: `Vas ${Math.abs(at15.goldDiff)} de oro por detrás de tu rival al minuto 15.` });
+    else if (at15 && at15.goldDiff >= 1000) tips.push({ severity: 'low', title: jg ? 'Por delante del jungla rival' : 'Ganas la línea', detail: `+${at15.goldDiff} de oro al minuto 15. Convierte la ventaja en objetivos.` });
     const csRow = cmp('CS/min');
     if (s.role !== 'support' && csRow?.avg && s.csPerMin < csRow.avg * 0.85) tips.push({ severity: 'mid', title: 'Farmeo por debajo de tu media', detail: `${s.csPerMin} CS/min frente a tu media de ${csRow.avg}.` });
     const vision = s.visionScore / mins;

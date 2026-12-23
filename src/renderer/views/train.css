@@ -32,7 +32,7 @@
 .tr-table thead th { border-top: 0; color: var(--text-muted); font-weight: 400; font-size: 13px; }
 .tr-table th:first-child { text-align: left; padding-left: 0; }
 .tr-table tbody th { font-weight: 400; color: var(--text); }
-.tr-table td:last-child { padding-right: 0; }
+.tr-table td:last-child, .tr-table th:last-child { padding-right: 0; }
 
 .routes { display: grid; grid-template-columns: 268px repeat(2, minmax(0, 1fr)); gap: 24px; }
 .rt-row { display: flex; align-items: center; gap: 12px; padding: 5px 0; }
@@ -63,3 +63,13 @@
   .routes { grid-template-columns: 220px repeat(2, minmax(0, 1fr)); gap: 16px; }
   .jg-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Tramos de la partida, evolucion y aviso de campeon poco jugado */
+.ph-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.ph-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text-hi); font: inherit; font-size: 13px; cursor: pointer; }
+.ph-tab b { font-size: 20px; }
+.ph-tab.on { border-color: var(--accent); background: var(--surface-3); }
+.ph-tab:disabled { cursor: default; opacity: .6; }
+.chart-box.trend { height: 220px; }
+#trainMetric { max-width: 280px; min-width: 0; }
+.sel-pool:empty { display: none; }

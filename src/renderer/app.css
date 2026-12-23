@@ -153,6 +153,7 @@ body {
 .chart .axis { fill: var(--text-muted); font-size: 12px; font-family: var(--font-body); }
 .chart .line { fill: none; stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
 .chart .line.gold { stroke: var(--accent); }
+.chart .line.compare { stroke: var(--text-muted); stroke-width: 1.75; stroke-dasharray: 5 4; }
 .chart .line.pos { stroke: var(--win); }
 .chart .line.neg { stroke: var(--loss); }
 .chart .area.pos { fill: var(--win-soft); }

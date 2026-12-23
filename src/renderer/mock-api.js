@@ -276,7 +276,8 @@
       matchId: summary.matchId, summary,
       goals: [{ key: 'objDeaths', label: 'Objetivos perdidos tras morir', up: false, format: 'number', digits: 1, target: 0, value: 1, met: false }],
       objectives: [{ key: 'dragon', t: 341, ally: true, took: true, count: 1 }, { key: 'grubs', t: 494, ally: false, took: false, count: 3, diedBefore: true }, { key: 'herald', t: 986, ally: true, took: false, count: 1 }],
-      jungle: summary.remake ? null : { me: { teamId: 200, start: 'red', type: 'full', camps3: 6, camps4: 7, cs5: 40, takedownAt: 212, points: [{ min: 1, x: 7271, y: 11099, camps: 0 }, { min: 2, x: 10943, y: 8443, camps: 3 }, { min: 3, x: 12209, y: 2609, camps: 6 }, { min: 4, x: 6675, y: 12398, camps: 7 }] },
+      phases: summary.remake ? [] : [[0, 7, .6, 22], [7, 14, .3, -64], [14, 21, .5, 5], [21, 28, .7, 48]].map(([from, to, score, gold]) => ({ key: 'p' + from, from, to, score, gold, metrics: makePhaseMetrics(summary.role).map(([key, label, up, digits, me, rival], i) => ({ key, label, up, digits, me, rival, won: [1, 0, 1, 0, .5][i] })) })),
+      jungle: summary.remake || summary.role !== 'jungle' ? null : { me: { teamId: 200, start: 'red', type: 'full', camps3: 6, camps4: 7, cs5: 40, takedownAt: 212, points: [{ min: 1, x: 7271, y: 11099, camps: 0 }, { min: 2, x: 10943, y: 8443, camps: 3 }, { min: 3, x: 12209, y: 2609, camps: 6 }, { min: 4, x: 6675, y: 12398, camps: 7 }] },
         rival: { teamId: 100, start: 'blue', type: 'slow', camps3: 4, camps4: 6, cs5: 32, takedownAt: null, points: [] } },
       opponent: summary.remake ? null : { championId: opp, riotId: 'Rival Jungla#EUW' },
       timeline: summary.remake ? { minutes: [], goldDiff: [], xpDiff: [], csDiff: [] } : { minutes, goldDiff, xpDiff, csDiff },
@@ -337,24 +338,37 @@
 
   // ---------- Entrenar (forma de training.report) ----------
   let mockGoals = [{ key: 'objDeaths', target: 0 }];
+  // Cifras de un tramo, distintas por rol como en phases.js
+  function makePhaseMetrics(role) {
+    const cs = ['cs', 'CS por minuto', true, 1, 6.8, 6.1], td = ['takedowns', 'Asesinatos y asistencias', true, 1, 1.4, 2.1], d = ['deaths', 'Muertes', false, 1, .9, 1.1], dmg = ['damage', 'Daño a campeones por minuto', true, 0, 412, 438];
+    const wards = ['wards', 'Centinelas puestos y destruidos', true, 1, 4.2, 3.1], towers = ['towers', 'Placas y torres', true, 1, .8, .6];
+    return role === 'support' ? [td, d, dmg, wards] : role === 'jungle' ? [cs, td, d, dmg, wards] : [cs, td, d, dmg, towers];
+  }
   function makeTraining({ role = null, champ = null } = {}) {
     role ||= 'jungle';
     const M = (key, label, up, me, rival, win, loss, recent, vsRival, suggested, step = 1, extra = {}) =>
       ({ key, label, up, format: 'number', digits: 1, signed: false, step, tip: 'Consejo de ejemplo para esta métrica.', goal: suggested != null, habit: true, n: 87, me, rival, win, loss, recent, vsRival, winGap: 0, suggested, ...extra });
+    const J = role === 'jungle';
+    // Evolucion de ejemplo: se acerca de la primera cifra a la segunda
+    const trend = (a, b, rival) => Array.from({ length: 60 }, (_, i) => ({ t: Date.now() - (60 - i) * 1.5 * 864e5, me: a + (b - a) * i / 59 + Math.sin(i / 4) * Math.abs(b - a || a) * .15, rival: rival == null ? null : rival + Math.cos(i / 6) * Math.abs(rival) * .02 }));
     const metrics = [
-      M('jcs10', 'CS de jungla al minuto 10', true, 70.6, 63.2, 72.4, 69, 70.4, 5.2, 72, 4),
+      M(J ? 'jcs10' : 'cs10', J ? 'CS de jungla al minuto 10' : 'CS al minuto 10', true, 70.6, 63.2, 72.4, 69, 70.4, 5.2, 72, 4),
       M('earlyTakedowns', 'Asesinatos y asistencias antes del 10', true, 2.5, 3.1, 2.8, 2.2, 2.2, -2.1, 3),
       M('objDeaths', 'Objetivos perdidos tras morir', false, 1.05, 1.21, .5, 1.5, 1.5, .8, 0),
       M('gold15', 'Oro contra tu rival al 15', true, 5, null, 394, -342, -342, null, null, 1, { signed: true }),
       M('kp', 'Participación en asesinatos', true, .45, .46, .46, .45, .43, -.3, .5, .05, { format: 'percent' }),
       M('visionMin', 'Visión por minuto', true, 1.28, .9, 1.3, 1.27, 1.23, 9, 1.4, .1, { digits: 2 }),
     ];
+    for (const m of metrics) m.trend = trend(m.loss, m.recent, m.rival);
     const vals = [2, 0, 1, 0, 0, 3, 1, 0, 0, 2];
     const side = (g, w, key) => ({ games: g, wins: w, camps3: 5, camps4: 7.1, starts: [{ key, games: g, wins: w }], types: [{ key: 'full', games: g - 9, wins: w - 5 }, { key: 'slow', games: 9, wins: 5 }] });
     return {
       role, roles: [{ role: 'jungle', games: 87, wins: 41 }, { role: 'support', games: 12, wins: 6 }], games: 87, wins: 41, minGames: 10, minRoute: 8, maxGoals: 3, metrics,
       champs: [{ championId: 35, games: 50, wins: 26 }, { championId: 102, games: 12, wins: 5 }],
-      focus: [{ key: 'earlyTakedowns', why: 'rival' }, { key: 'objDeaths', why: 'losses' }], strong: ['visionMin', 'jcs10'], otherGoals: [],
+      focus: [{ key: 'earlyTakedowns', why: 'rival' }, { key: 'objDeaths', why: 'losses' }], strong: ['visionMin', metrics[0].key], otherGoals: [], trendGames: 20,
+      phases: [[0, 7, .54, 1.7, -8, 87], [7, 14, .43, -2.4, -31, 87], [14, 21, .53, 1.1, 12, 85], [21, 28, .58, 2.6, 25, 79], [28, null, null, null, null, 6]].map(([from, to, score, t, gold, games]) => ({
+        key: 'p' + from, from, to, score, t, gold, games, metrics: score == null ? [] : makePhaseMetrics(role).map(([key, label, up, digits, me, rival], i) => ({ key, label, up, digits, me, rival, t: (up ? 1 : -1) * (me - rival) / rival * 20 / (i + 1) })) })),
+      pool: { top: [{ championId: 35, games: 50, wins: 29 }, { championId: 102, games: 12, wins: 7 }, { championId: 56, games: 8, wins: 5 }], main: { games: 70, wins: 41 }, rest: { games: 17, wins: 5 }, z: 2.2, recent: { games: 50, champs: 11 } },
       goals: mockGoals.map(g => { const m = metrics.find(x => x.key === g.key); return { ...m, ...g, last: vals.map((v, i) => ({ id: matches[i].matchId, champ: 35, win: i % 2 === 0, value: v, met: m.up ? v >= g.target : v <= g.target })) }; }),
       routes: role === 'jungle' ? { championId: champ || 35, 100: side(25, 14, 'red'), 200: side(25, 12, 'red') } : null,
       sessions: { byNumber: [{ key: '1', games: 44, wins: 18 }, { key: '2', games: 32, wins: 14 }, { key: '3', games: 21, wins: 12 }, { key: '4+', games: 18, wins: 10 }], byLosses: [{ key: '0', games: 37, wins: 18 }, { key: '1', games: 27, wins: 13 }, { key: '2+', games: 7, wins: 5 }] },

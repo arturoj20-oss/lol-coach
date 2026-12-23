@@ -8,8 +8,9 @@ const { log } = require('./log');
 const { PLATFORMS } = require('./riot');
 const { ROLE_FROM_POSITION } = require('./util');
 const jungle = require('./jungle');
+const phases = require('./phases');
 
-const VERSION = 1;              // subirlo al cambiar lo que se guarda de cada partida
+const VERSION = 2;              // subirlo al cambiar lo que se guarda de cada partida
 const MAX_GAMES = 120;          // ultimas clasificatorias que se analizan (Solo/Duo y Flexible)
 const MIN_SECONDS = 900;        // las mas cortas no dicen nada del juego medio
 const MIN_GAMES = 10;           // por debajo no se sacan conclusiones
@@ -18,30 +19,50 @@ const MAIN_CLEARS = 30;         // partidas de mains por campeon para las rutas
 const QUIET = 60;               // peticiones en 2 min a partir de las que se espera (hueco para la interfaz)
 const SESSION_GAP = 90 * 60e3;  // pausa que separa dos sesiones
 const MAX_GOALS = 3;
+const TREND = 20;               // partidas de la media movil
+const POOL_TOP = 3;             // campeones que cuentan como principales
+const POOL_RECENT = 50;         // partidas en las que se cuentan los campeones distintos
 
 // up: mas es mejor. rival: comparable con el rival directo. early/habit: depende de ti y no del resultado
-// (en lo demas, ganar o perder ya mueve la cifra y no sirve como causa). goal: se puede fijar como objetivo
+// (en lo demas, ganar o perder ya mueve la cifra y no sirve como causa). goal: se puede fijar como objetivo.
+// tip: un consejo para todos o uno por rol (any = el resto)
+const LANERS = ['top', 'mid', 'adc'];
+const NOT_JUNGLE = [...LANERS, 'support'];
 const METRICS = {
   jcs10: { label: 'CS de jungla al minuto 10', up: true, rival: true, habit: true, goal: true, roles: ['jungle'], step: 4, tip: '4 CS equivalen a un campamento. Encadena campamentos entre gankeos y no pases por líneas sin opción clara.' },
   camps4: { label: 'Campamentos a las 4:00', up: true, rival: true, habit: true, goal: true, roles: ['jungle'], step: 1, tip: 'Una limpieza completa son 6 campamentos. Practica la ruta en la herramienta de práctica hasta terminarla antes de las 3:00.' },
   cs10: { label: 'CS al minuto 10', up: true, rival: true, habit: true, goal: true, roles: ['top', 'mid', 'adc'], step: 5, tip: 'Prioriza no perder súbditos frente a intercambios sin ventaja.' },
-  csMin: { label: 'CS por minuto', up: true, rival: true, goal: true, roles: ['top', 'jungle', 'mid', 'adc'], step: .5, digits: 1, tip: 'La caída suele venir entre los minutos 14 y 25: recoge la oleada o el campamento de camino a cada jugada.' },
-  earlyTakedowns: { label: 'Asesinatos y asistencias antes del 10', up: true, rival: true, habit: true, goal: true, step: 1, digits: 1, tip: 'Elige antes de empezar qué línea es la más fácil de gankear y acaba allí la primera limpieza.' },
-  earlyDeaths: { label: 'Muertes antes del minuto 10', up: false, rival: true, habit: true, goal: true, step: 1, digits: 1, tip: 'Antes de entrar en jungla rival o alargar un gankeo, mira qué líneas pueden rotar primero.' },
+  csMin: { label: 'CS por minuto', up: true, rival: true, goal: true, roles: ['top', 'jungle', 'mid', 'adc'], step: .5, digits: 1, tip: { jungle: 'Recoge el campamento que te pille de camino a cada jugada y no dejes tu jungla llena.', any: 'La caída suele venir al acabar la fase de líneas: recoge la oleada que te pille de camino a cada jugada.' } },
+  earlyTakedowns: { label: 'Asesinatos y asistencias antes del 10', up: true, rival: true, habit: true, goal: true, step: 1, digits: 1, tip: {
+    jungle: 'Elige antes de empezar qué línea es la más fácil de gankear y acaba allí la primera limpieza.',
+    support: 'Busca el intercambio cuando tu ADC pueda seguirte, y ayuda en el río o en medio cuando esté a salvo.',
+    any: 'Busca el intercambio cuando el rival gaste su habilidad clave, y ayuda a tu jungla si pelea cerca.',
+  } },
+  earlyDeaths: { label: 'Muertes antes del minuto 10', up: false, rival: true, habit: true, goal: true, step: 1, digits: 1, tip: {
+    jungle: 'Antes de entrar en jungla rival o alargar un gankeo, mira qué líneas pueden rotar primero.',
+    any: 'Si no sabes dónde está el jungla rival, no pases de la mitad de la línea sin visión.',
+  } },
   objDeaths: { label: 'Objetivos perdidos tras morir', up: false, rival: true, habit: true, goal: true, step: 1, digits: 1, tip: 'Son objetivos que hizo el rival en los 45 s siguientes a una muerte tuya. En el minuto anterior a que salga uno, evita peleas que no sean por él.' },
   objShare: { label: 'Objetivos épicos de tu equipo', up: true, format: 'percent', tip: 'Vuelve a base alrededor de un minuto antes de que salga el objetivo, para llegar con objetos y visión.' },
   gold15: { label: 'Oro contra tu rival al 15', up: true, signed: true, tip: 'Resume tu inicio de partida contra tu rival directo.' },
   deathsMin: { label: 'Muertes cada 10 minutos', up: false, rival: true, goal: true, step: .5, digits: 1, tip: 'Mira en el Historial el mapa de muertes: suelen repetirse los sitios.' },
-  kp: { label: 'Participación en asesinatos', up: true, rival: true, goal: true, format: 'percent', step: .05, tip: 'Muévete con el equipo cuando no haya campamentos ni oleadas cerca.' },
+  kp: { label: 'Participación en asesinatos', up: true, rival: true, goal: true, format: 'percent', step: .05, tip: { top: 'Desde el lateral, llega a las peleas de objetivos: empuja la oleada antes y muévete con tiempo.', any: 'Muévete con el equipo cuando no haya campamentos ni oleadas que recoger cerca.' } },
   visionMin: { label: 'Visión por minuto', up: true, rival: true, habit: true, goal: true, step: .1, digits: 2, tip: 'Usa el abalorio cada vez que se recargue y limpia la visión de la fosa antes de cada objetivo.' },
   pinks: { label: 'Centinelas de control comprados', up: true, rival: true, habit: true, goal: true, step: 1, digits: 1, tip: 'Uno en cada vuelta a base es una buena costumbre.' },
   enemyJungle: { label: 'CS en la jungla rival', up: true, rival: true, roles: ['jungle'], tip: 'Roba campamentos cuando veas al jungla rival en el otro lado del mapa.' },
+  gankDeaths: { label: 'Muertes con el jungla rival antes del 10', up: false, rival: true, habit: true, goal: true, roles: NOT_JUNGLE, step: 1, digits: 1, tip: 'Pon visión en la entrada de tu línea antes de empujar y juega pegado al lado contrario del jungla rival.' },
+  roamTakedowns: { label: 'Bajas en otras líneas antes del 14', up: true, rival: true, habit: true, goal: true, roles: ['mid', 'support'], step: 1, digits: 1, tip: { support: 'Muévete a medio o al río cuando la oleada esté a salvo o tu ADC haya vuelto a base.', any: 'Empuja la oleada y muévete: si no la empujas antes, pierdes súbditos y placa.' } },
+  soloKills: { label: 'Asesinatos en solitario', up: true, rival: true, roles: ['top', 'mid'], digits: 1, tip: 'Mide los duelos que ganas sin ayuda.' },
+  xp15: { label: 'Experiencia contra tu rival al 15', up: true, signed: true, tip: 'Si vas peor en experiencia que en oro, estás perdiendo oleadas o campamentos: muertes, vueltas a base a destiempo o ayudas largas.' },
+  dmgShare: { label: 'Parte del daño de tu equipo', up: true, rival: true, format: 'percent', roles: LANERS, tip: 'Si es baja con un campeón de daño, llegas tarde a las peleas o mueres antes de poder pegar.' },
+  wardKillsMin: { label: 'Centinelas destruidos por minuto', up: true, rival: true, habit: true, goal: true, roles: ['support', 'jungle'], step: .05, digits: 2, tip: 'Cambia a la lente al acabar la fase de líneas y limpia la zona antes de cada objetivo.' },
   deadShare: { label: 'Tiempo muerto', up: false, rival: true, format: 'percent', tip: 'Una muerte tardía cuesta mucho más tiempo que una temprana.' },
 };
 
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
 const variance = a => { const m = mean(a); return a.length > 1 ? a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1) : 0; };
 const nums = a => a.filter(x => x != null && Number.isFinite(x));
+const tipFor = (tip, role) => typeof tip === 'string' ? tip : tip[role] || tip.any;
 const forRole = (key, role) => !METRICS[key].roles || METRICS[key].roles.includes(role);
 const met = (key, value, target) => METRICS[key].up ? value >= target - 1e-9 : value <= target + 1e-9;
 
@@ -74,8 +95,53 @@ function rowOf(match, timeline, puuid) {
     champ: p.championId, role, win: p.win, side: p.teamId,
     me: jungle.metricsOf(match, timeline, p),
     rival: opp ? jungle.metricsOf(match, timeline, opp) : null,
+    phases: opp ? { me: phases.phasesOf(timeline, p), rival: phases.phasesOf(timeline, opp) } : null,
     clear: role === 'jungle' ? compactClear(jungle.firstClear(timeline, p.participantId)) : null,
   };
+}
+
+// Media por tramos de la partida contra el rival directo. score: parte de los duelos ganados (0,5 = igualados)
+function phaseStats(games, role) {
+  return phases.PHASES.map(({ key, from, to }, i) => {
+    const pairs = games.filter(g => g.phases?.me[i] && g.phases.rival[i]).map(g => ({ me: g.phases.me[i], rival: g.phases.rival[i] }));
+    const base = { key, from, to: Number.isFinite(to) ? to : null, games: pairs.length };
+    if (pairs.length < MIN_GAMES) return { ...base, score: null, t: null, gold: null, metrics: [] };
+    const duels = pairs.map(p => phases.duel(p.me, p.rival, role, key));
+    return {
+      ...base, score: mean(duels.map(d => d.score)), t: pairedT(duels.map(d => d.score - .5)),
+      gold: mean(pairs.map(p => p.me.gold - p.rival.gold)),
+      metrics: duels[0].keys.map(k => {
+        const d = phases.describe(k);
+        return { ...d, me: mean(pairs.map(p => p.me[k])), rival: mean(pairs.map(p => p.rival[k])), t: pairedT(pairs.map(p => (d.up ? 1 : -1) * (p.me[k] - p.rival[k]))) };
+      }),
+    };
+  });
+}
+
+// Tus campeones principales en el rol frente a los demas. z: claridad de la diferencia de % de victorias
+function poolStats(games, champs) {
+  const top = champs.slice(0, POOL_TOP);
+  const sum = l => l.reduce((s, c) => ({ games: s.games + c.games, wins: s.wins + c.wins }), { games: 0, wins: 0 });
+  const main = sum(top), rest = sum(champs.slice(POOL_TOP));
+  let z = null;
+  if (main.games >= MIN_GAMES && rest.games >= MIN_GAMES) {
+    const p = (main.wins + rest.wins) / (main.games + rest.games);
+    const se = Math.sqrt(p * (1 - p) * (1 / main.games + 1 / rest.games));
+    z = se ? (main.wins / main.games - rest.wins / rest.games) / se : 0;
+  }
+  const recent = games.slice(0, POOL_RECENT);
+  return { top, main, rest, z, recent: { games: recent.length, champs: new Set(recent.map(g => g.champ)).size } };
+}
+
+// Media movil de una metrica, de la mas antigua a la mas reciente: { t, me, rival }
+function trendOf(games, key, withRival) {
+  const list = games.filter(g => g.me[key] != null && (!withRival || g.rival?.[key] != null)).reverse();
+  const out = [];
+  for (let i = TREND; i <= list.length; i++) {
+    const w = list.slice(i - TREND, i);
+    out.push({ t: w[TREND - 1].start, me: mean(w.map(g => g.me[key])), rival: withRival ? mean(w.map(g => g.rival[key])) : null });
+  }
+  return out.length >= 5 ? out : [];
 }
 
 function compactClear(c) {
@@ -187,12 +253,12 @@ class Training extends EventEmitter {
   // Objetivos que aplican a un rol, comprobados en una partida (post-partida)
   checkGoals(metrics, role) {
     return this.goals().filter(g => forRole(g.key, role) && metrics[g.key] != null)
-      .map(g => ({ ...g, ...this.describe(g.key), value: metrics[g.key], met: met(g.key, metrics[g.key], g.target) }));
+      .map(g => ({ ...g, ...this.describe(g.key, role), value: metrics[g.key], met: met(g.key, metrics[g.key], g.target) }));
   }
 
-  describe(key) {
+  describe(key, role) {
     const { label, up, format, digits, step, signed, tip } = METRICS[key];
-    return { key, label, up, format: format || 'number', digits: digits ?? 0, step: step ?? 1, signed: !!signed, tip };
+    return { key, label, up, format: format || 'number', digits: digits ?? 0, step: step ?? 1, signed: !!signed, tip: tipFor(tip, role) };
   }
 
   setGoals(goals) {
@@ -231,7 +297,7 @@ class Training extends EventEmitter {
       const pairs = def.rival ? games.filter(g => g.rival && g.me[key] != null && g.rival[key] != null) : [];
       const mine = values(games);
       return {
-        ...this.describe(key), goal: !!def.goal, habit: !!def.habit, n: mine.length,
+        ...this.describe(key, role), goal: !!def.goal, habit: !!def.habit, n: mine.length,
         me: mean(mine), rival: pairs.length ? mean(pairs.map(g => g.rival[key])) : null,
         win: mean(wins), loss: mean(losses),
         recent: games.length >= 20 ? mean(values(games.slice(0, 10))) : null,
@@ -239,6 +305,7 @@ class Training extends EventEmitter {
         vsRival: pairedT(pairs.map(g => sign * (g.me[key] - g.rival[key]))),
         winGap: (t => t == null ? null : t * sign)(groupT(wins, losses)),
         suggested: def.goal ? this.suggest(key, mine) : null,
+        trend: trendOf(games, key, !!def.rival),
       };
     }).filter(m => m.n);
 
@@ -249,13 +316,14 @@ class Training extends EventEmitter {
 
     const goals = this.goals().filter(g => forRole(g.key, role)).map(g => {
       const last = games.filter(x => x.me[g.key] != null).slice(0, 10).reverse();
-      return { ...g, ...this.describe(g.key), last: last.map(x => ({ id: x.id, champ: x.champ, win: x.win, value: x.me[g.key], met: met(g.key, x.me[g.key], g.target) })) };
+      return { ...g, ...this.describe(g.key, role), last: last.map(x => ({ id: x.id, champ: x.champ, win: x.win, value: x.me[g.key], met: met(g.key, x.me[g.key], g.target) })) };
     });
 
     return {
       role, roles, champs, minGames: MIN_GAMES, maxGoals: MAX_GOALS, minRoute: MIN_ROUTE, ...record(games), metrics,
       focus: games.length >= MIN_GAMES ? [...weak, ...swing].slice(0, 3) : [], strong: strong.slice(0, 3), goals,
-      otherGoals: this.goals().filter(g => !forRole(g.key, role)).map(g => ({ ...g, ...this.describe(g.key) })),
+      otherGoals: this.goals().filter(g => !forRole(g.key, role)).map(g => ({ ...g, ...this.describe(g.key, role) })),
+      phases: phaseStats(games, role), pool: poolStats(games, champs), trendGames: TREND,
       routes: role === 'jungle' ? this.routes(games, Number(champ) || champs[0]?.championId) : null,
       sessions: this.sessions(all),
     };

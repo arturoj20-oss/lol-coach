@@ -62,7 +62,7 @@ poner encima cada 2 s sin quitar el foco al juego.
 |---|---|---|
 | `refreshProfile` | — | Recarga perfil e historial (llega por `profile`) |
 | `getMatch` | `{ matchId }` | `Promise<MatchAnalysis>` (ver abajo) |
-| `trainingReport` | `{ role?, champ? }` | Informe de Entrenar (`Training.report` en `src/main/training.js`) más `times`. El canal `training` envía `{ loading, done, total, error }` |
+| `trainingReport` | `{ role?, champ? }` | Informe de Entrenar (`Training.report` en `src/main/training.js`) más `times`. Incluye `phases` (tramos: `{ key, from, to, games, score, t, gold, metrics }`), `pool` (`{ top, main, rest, z, recent }`) y `metrics[].trend` (`[{ t, me, rival }]`). El canal `training` envía `{ loading, done, total, error }` |
 | `mainClears` | `{ championId }` | Primera limpieza de los mains: `{ championId, names, 100, 200 }`, un resumen por lado del mapa |
 | `setGoals` | `{ goals: [{ key, target }] }` | Guarda los objetivos (máximo 3) y los devuelve |
 | `askTrainingPlan` | `{ role }` | `Promise<{ text }>` plan de práctica con IA |
@@ -274,7 +274,7 @@ una sinergia = explorar ese campeón en esa línea.
 ```
 
 ### `postgame` (ultima partida terminada; tambien es la forma de `getMatch`)
-`MatchAnalysis` (además, en la Grieta: `objectives`, `backs`, `goals` y, en jungla, `jungle: { me, rival }`, de `src/main/jungle.js`):
+`MatchAnalysis` (además, en la Grieta: `phases` (tramos contra el rival, en todos los roles, de `src/main/phases.js`), `objectives`, `backs`, `goals` y, en jungla, `jungle: { me, rival }`, de `src/main/jungle.js`):
 ```js
 {
   matchId, summary: MatchSummary,

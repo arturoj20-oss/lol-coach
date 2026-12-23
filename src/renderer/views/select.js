@@ -385,6 +385,7 @@ App.register('select', {
       <div class="sel-center" id="selCenter">
         <div class="sel-banner" id="selBanner"></div>
         <div class="card ai-card sel-ai" id="selAi"></div>
+        <div class="sel-pool" id="selPool"></div>
         <div class="seg sel-tabs" role="tablist" aria-label="Vista de la selección">
           <button type="button" role="tab" data-tab="mine">Mi selección</button><button type="button" role="tab" data-tab="explore">Explorar campeón</button>
         </div>
@@ -540,6 +541,7 @@ App.register('select', {
     this.renderRoute();
     this.renderRecs();
     this.renderAi();
+    this.renderPool();
     this.renderIdle();
     this.applyBan();
   },
@@ -554,6 +556,27 @@ App.register('select', {
         <p class="muted mu-wait">Aparece cuando se revele tu rival de línea.</p>` : '');
     }
     selPaint(box, matchupCard(c));
+  },
+
+  // ---------- Aviso si marcas un campeon fuera de tus principales en ese rol ----------
+  renderPool() {
+    const box = $('#selPool');
+    const d = App.data.draft;
+    const id = d?.active && !d.locked && d.role && !d.bench ? d.myChampionId : null;
+    if (!id) { if (!d?.active) this.poolFor = null; return setHtml(box, ''); }
+    if (this.poolFor !== d.role) {
+      const role = this.poolFor = d.role;
+      this.pool = null;
+      window.api.action('trainingReport', { role }).then(r => { if (this.poolFor === role) { this.pool = r?.role === role ? r : null; this.renderPool(); } }).catch(() => { });
+    }
+    const p = this.pool?.pool;
+    // Sin muestra de sobra en el rol no hay "principales" de los que hablar
+    if (!p || p.main.games < 2 * this.pool.minGames || p.top.some(c => c.championId === id)) return setHtml(box, '');
+    const mine = this.pool.champs.find(c => c.championId === id);
+    const rate = x => `${fmt.pct(x.wins / x.games)} en ${x.games}`;
+    setHtml(box, html`<div class="notice">${raw(SVG.warn)}<span class="grow"><b>${Dd.champName(id)} no está entre tus principales de ${roleName(d.role)}.</b>
+      ${mine ? `${mine.games} ${mine.games === 1 ? 'partida tuya' : 'partidas tuyas'} de las últimas ${this.pool.games}.` : `Ninguna partida tuya entre las últimas ${this.pool.games}.`}
+      Victorias con tus principales: ${rate(p.main)}${p.rest.games >= this.pool.minGames ? html`; con el resto: ${rate(p.rest)}${Math.abs(p.z) < 2 ? ' (diferencia poco clara)' : ''}` : ''}.</span></div>`);
   },
 
   // ---------- Ruta de jungla: tu inicio y el de los mains en el lado del mapa que te toca ----------

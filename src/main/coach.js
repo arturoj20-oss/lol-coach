@@ -46,7 +46,8 @@ porcentajes. Si faltan enemigos por revelar, dilo y céntrate en lo que hay.`;
 
 const PLAN_SYSTEM = `Eres un entrenador de League of Legends. Recibes en JSON las tendencias de un jugador en un rol: cada métrica con
 su media, la de sus rivales directos en esas mismas partidas (gente de su nivel), la de sus victorias y sus derrotas,
-y la de sus 10 últimas partidas; además, sus objetivos personales y sus rutas de jungla si juega ahí.
+y la de sus 10 últimas partidas; además, sus tramos de la partida (parte de los duelos que gana a su rival directo, 0,5 = igualados),
+sus campeones principales frente al resto, sus objetivos personales y sus rutas de jungla si juega ahí. Adapta los consejos a su rol.
 
 Responde en español de España, en markdown sencillo (títulos con ##, listas con -), con:
 ## Tu prioridad
@@ -152,6 +153,11 @@ class Coach {
         nombre: m.label, mejor_si: m.up ? 'sube' : 'baja', tu_media: r(m.me), rivales: r(m.rival),
         en_victorias: r(m.win), en_derrotas: r(m.loss), ultimas_10: r(m.recent),
       })),
+      tramos: report.phases.filter(p => p.score != null).map(p => ({
+        minutos: p.to ? `${p.from}-${p.to}` : `${p.from}+`, partidas: p.games, duelos_ganados: r(p.score), oro_por_minuto_contra_rival: r(p.gold),
+        diferencias_claras: p.metrics.filter(m => Math.abs(m.t) >= 2).map(m => ({ nombre: m.label, tu_media: r(m.me), rivales: r(m.rival), a_favor: m.t > 0 })),
+      })),
+      campeones: { principales: report.pool.top.map(c => ({ campeon: this.champions.name(c.championId), partidas: c.games, victorias: c.wins })), resto: report.pool.rest, distintos_en_las_ultimas: report.pool.recent },
       objetivos: report.goals.map(g => ({ nombre: g.label, meta: g.target, cumplido: `${g.last.filter(x => x.met).length} de ${g.last.length}` })),
       rutas: report.routes ? { campeon: this.champions.name(report.routes.championId), lado_azul: report.routes[100], lado_rojo: report.routes[200] } : null,
     };

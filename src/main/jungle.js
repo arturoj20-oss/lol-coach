@@ -2,6 +2,8 @@
 // base y muertes. Sin red ni estado: lo usan training.js (tendencias) y profile.analyze (post-partida).
 // La linea temporal solo da la posicion una vez por minuto: la ruta es aproximada y la interfaz lo dice.
 
+const { isRoam } = require('./phases');
+
 // Centro aproximado de cada campamento del lado azul. Los del rojo son su simetrico
 const MAP = 14870;
 const BLUE_CAMPS = {
@@ -117,7 +119,17 @@ function metricsOf(match, timeline, p) {
   const teamObjs = objs.filter(o => o.ally);
   const teamKills = match.info.participants.filter(x => x.teamId === p.teamId).reduce((s, x) => s + x.kills, 0);
   const clear = p.teamPosition === 'JUNGLE' && timeline ? firstClear(timeline, pid) : null;
+  // Gankeos recibidos: muertes antes del 10 con el jungla rival implicado (para un jungla no aplica)
+  const jungler = p.teamPosition !== 'JUNGLE' && match.info.participants.find(x => x.teamId !== p.teamId && x.teamPosition === 'JUNGLE')?.participantId;
+  const kills = events.filter(e => e.type === 'CHAMPION_KILL');
+  const involved = (e, id) => e.killerId === id || !!e.assistingParticipantIds?.includes(id);
   return {
+    gankDeaths: timeline && jungler ? kills.filter(e => e.victimId === pid && e.timestamp < 600000 && involved(e, jungler)).length : null,
+    roamTakedowns: timeline && p.teamPosition !== 'JUNGLE' ? kills.filter(e => e.timestamp < 840000 && involved(e, pid) && isRoam(e, pid, p.teamPosition)).length : null,
+    xp15: f15 && opp ? f15[pid].xp - f15[opp.participantId].xp : null,
+    soloKills: c.soloKills ?? null,
+    dmgShare: c.teamDamagePercentage ?? null,
+    wardKillsMin: (p.wardsKilled ?? 0) / mins,
     camps4: clear?.camps4 ?? null,
     jcs10: f10 && p.teamPosition === 'JUNGLE' ? f10.jungleMinionsKilled : null,
     cs10: f10 && p.teamPosition !== 'JUNGLE' ? f10.minionsKilled + f10.jungleMinionsKilled : null,
