@@ -89,6 +89,8 @@ poner encima cada 2 s sin quitar el foco al juego.
   pick: { id, name } | null, autoLock: false,
   ban: { id, name } | null,
   banLists: { jungle: [{ id, name }] },                  // baneos por linea, hasta 5 y en orden; van antes que ban
+  autoBan: false,                                        // banear solo el mejor de recs.best; ban y banLists quedan de reserva
+  xmas: true,                                            // decoracion de Navidad, mientras dure la temporada
   role: '',                                              // '' auto | top | jungle | mid | adc | support
   startWithWindows: false,
   autoImport: { runes: true, spells: true, items: true },// al bloquear campeon
@@ -144,6 +146,7 @@ poner encima cada 2 s sin quitar el foco al juego.
 ### `recs` (baneos recomendados)
 ```js
 {
+  best: { title, items: [{ id, name, text: '1.º', tip }], empty, target: 254 | null } | null,  // solo en la seleccion con baneos; target: el que baneara la app
   global: { title: 'Global (jungla, % de derrotas, OP.GG):', items: [{ id, name, text: '58%', tip }], empty: 'Texto si no hay items' },
   mine:   { title: 'Para ti (derrotas/partidas, 24 partidas con el):', items: [...], empty: '...' },
 }

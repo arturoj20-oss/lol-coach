@@ -647,7 +647,7 @@ App.register('select', {
     const c = App.data.config;
     if (!c) return;
     $$('.rec-btn', this.el).forEach(b => {
-      const on = +b.dataset.id === c.ban?.id;
+      const on = +b.dataset.id === (App.data.recs?.best?.target || c.ban?.id);
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });
@@ -795,7 +795,7 @@ App.register('select', {
   renderRecs() {
     const recs = App.data.recs;
     const box = $('#selRecs');
-    const ban = App.data.config?.ban?.id;
+    const ban = recs?.best?.target || App.data.config?.ban?.id;
     const row = r => html`<div class="rec">
       <div class="rec-title">${r.title}</div>
       ${r.items?.length ? html`<div class="rec-items">${r.items.filter(i => i.id).map(i => html`
@@ -804,7 +804,7 @@ App.register('select', {
         : html`<p class="muted small">${r.empty}</p>`}
     </div>`;
     selPaint(box, html`<div class="card-head"><h2>Baneos recomendados</h2></div>
-      ${recs ? html`${recs.counter ? html`${row(recs.counter)}<div class="sep"></div>` : ''}${row(recs.global)}<div class="sep"></div>${row(recs.mine)}` : skeletonRows(3)}`);
+      ${recs ? html`${recs.best ? html`${row(recs.best)}<div class="sep"></div>` : ''}${recs.counter ? html`${row(recs.counter)}<div class="sep"></div>` : ''}${row(recs.global)}<div class="sep"></div>${row(recs.mine)}` : skeletonRows(3)}`);
   },
 
   // ---------- Fuera de la seleccion: aviso corto y el explorador en el centro ----------

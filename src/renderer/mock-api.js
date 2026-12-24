@@ -66,7 +66,7 @@
 
   const config = {
     autoAccept: true, acceptDelay: 2,
-    pick: { id: 35, name: 'Shaco' }, autoLock: false,
+    pick: { id: 35, name: 'Shaco' }, autoLock: false, autoBan: true,
     ban: { id: 64, name: 'Lee Sin' }, banLists: { jungle: [{ id: 64, name: 'Lee Sin' }, { id: 254, name: 'Vi' }, { id: 121, name: "Kha'Zix" }], top: [{ id: 122, name: 'Darius' }] },
     role: 'jungle',
     startWithWindows: true,
@@ -75,6 +75,7 @@
     overlay: { enabled: true, objectives: true, goldDiff: true, skillOrder: true, cs: true, sound: true, side: 'right', scale: 1 },
     csTarget: 7, csAuto: true,
     ai: 'local',
+    xmas: true,
     theme: 'dark',
   };
 
@@ -83,6 +84,10 @@
   const ai = { mode: 'local', local: true, api: true, ready: true, autoDraft: true };
 
   const recs = {
+    best: { title: 'Mejor baneo ahora (la app baneará el marcado):', target: 254, empty: '', items: [
+      { id: 254, name: 'Vi', text: '1.º', tip: 'Shaco gana el 44,0 % contra Vi (su media es 50,6 %) y sale en el 3,5 % de las partidas como jungla rival; tú has perdido 5 de 7' },
+      { id: 64, name: 'Lee Sin', text: '2.º', tip: 'Shaco gana el 46,3 % contra Lee Sin (su media es 50,6 %) y sale en el 6,5 % de las partidas como jungla rival' },
+    ] },
     counter: { title: 'Contra Shaco (jungla, % de derrotas, U.GG):', empty: 'Sin counters claros en U.GG', items: [
       { id: 64, name: 'Lee Sin', text: '54%', tip: 'Shaco gana el 46.3% contra Lee Sin (2466 partidas)' },
       { id: 121, name: "Kha'Zix", text: '55%', tip: "Shaco gana el 45.5% contra Kha'Zix (1493 partidas)" },

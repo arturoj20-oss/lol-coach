@@ -108,8 +108,9 @@ App.register('home', {
         <div class="field"><span class="label" data-tip="Solo se marca si te toca tu posición principal (o en colas sin posiciones, como ARAM)">Preseleccionar · solo en tu posición principal</span><div data-slot="pick"></div></div>
         <div class="counter-bans" id="homeCounterBans"></div>
         <label class="check"><input type="checkbox" data-k="autoLock"><span>Bloquear automáticamente</span></label>
+        <label class="check" data-tip="Analiza tu campeón, los de tu equipo y el meta. Marca el mejor baneo y lo confirma a los 10 s: si marcas otro en el cliente, no toca nada"><input type="checkbox" data-k="autoBan"><span>Banear automáticamente el mejor</span></label>
         <label class="check" data-tip="Consejo de baneo al entrar en la selección, de pick al acabar los baneos y plan al final, sin pulsar nada"><input type="checkbox" data-k="autoDraftCoach"><span>Coach IA automático en la selección</span></label>
-        <div class="field"><span class="label" data-tip="Si tienes baneos por línea (Ajustes › Selección de campeones), van antes">Banear</span><div data-slot="ban"></div></div>
+        <div class="field"><span class="label" data-tip="Si tienes baneos por línea (Ajustes › Selección de campeones), van antes. Con el baneo automático, los dos quedan de reserva">Banear</span><div data-slot="ban"></div></div>
         <div class="field"><span class="label">Rol</span>
           <select class="select" data-k="role" aria-label="Rol">
             ${['', 'top', 'jungle', 'mid', 'adc', 'support'].map(r => html`<option value="${r}">${r ? roleName(r) : 'Automático (el asignado)'}</option>`)}
@@ -120,6 +121,7 @@ App.register('home', {
     box.addEventListener('change', e => {
       const k = e.target.dataset.k;
       if (k === 'autoDraftCoach') window.api.setConfig({ autoDraftCoach: e.target.checked });
+      if (k === 'autoBan') window.api.setConfig({ autoBan: e.target.checked });
       if (k === 'autoLock') window.api.setConfig({ autoLock: e.target.checked });
       if (k === 'role') window.api.setConfig({ role: e.target.value });
     });
@@ -132,6 +134,7 @@ App.register('home', {
     this.quick.pick.set(c.pick);
     this.quick.ban.set(c.ban);
     $('[data-k="autoLock"]', this.quick.wrap).checked = !!c.autoLock;
+    $('[data-k="autoBan"]', this.quick.wrap).checked = !!c.autoBan;
     // Sin elegir nada, el valor por defecto depende de como se llame a la IA (coach.status)
     const ai = App.data.state?.ai || {};
     const auto = $('[data-k="autoDraftCoach"]', this.quick.wrap);

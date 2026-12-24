@@ -6,6 +6,7 @@ const { DataDragon } = require('./ddragon');
 const { Champions } = require('./champions');
 const { ChampSelect } = require('./champselect');
 const { Recommender } = require('./recommend');
+const { BanAdvisor } = require('./bans');
 const { Draft } = require('./draft');
 const { LiveGame } = require('./live');
 const { Scouting } = require('./scouting');
@@ -55,6 +56,12 @@ class Companion extends EventEmitter {
     this.coach = new Coach(dir, this.champions, config);
     this.champSelect = new ChampSelect(this.lcu, config);
     this.recommender = new Recommender(this.lcu, this.champions);
+    this.bans = new BanAdvisor({
+      champions: this.champions,
+      personal: id => this.recommender.personalCache.get(id),
+      onChange: () => this.showBestBans(),
+    });
+    this.champSelect.bestBans = () => this.bans.list;
     this.draft = new Draft(this.lcu, this.champions, config);
     this.otp = new OtpBuilds(this.riot, dir);
     this.otp.champions = this.champions;
@@ -72,11 +79,11 @@ class Companion extends EventEmitter {
     this.profile.checkGoals = (metrics, role) => this.training.checkGoals(metrics, role);
 
     this.draftCoach = new DraftCoach({
-      ask: async stage => this.coach.draftAdvice(this.draft.state, this.recommender.rows, await this.draft.pool(this.draft.state.role), stage),
+      ask: async stage => this.coach.draftAdvice(this.draft.state, this.recommender.rows, await this.draft.pool(this.draft.state.role), stage, this.autoBanName()),
       enabled: () => { const s = this.coach.status(); return s.ready && s.autoDraft; },
       // Baneos de la app cargados (para banear) o picks ya puntuados (para elegir)
       ready: stage => stage === 'ban'
-        ? ['global', 'counter'].some(k => this.recommender.rows[k]?.items?.length)
+        ? (!this.assignedPosition || !!this.recommender.rows.best?.items.length) && ['global', 'counter'].some(k => this.recommender.rows[k]?.items?.length)
         : stage === 'final' ? !this.draft.state.buildLoading && this.draft.state.build?.championId === this.draft.state.myChampionId   // runas
         : !this.draft.state.loading && this.draft.state.picks?.length > 0,
     });
@@ -273,7 +280,37 @@ class Companion extends EventEmitter {
 
   // Baneo elegido en la app durante la seleccion: manda sobre la lista de la linea
   chosenBan(ban) {
-    if (this.draft.state.active) this.champSelect.manualBan = ban;
+    if (!this.draft.state.active) return;
+    this.champSelect.manualBan = ban;
+    if (this.recommender.rows.best) this.showBestBans();
+  }
+
+  // Mejor baneo de la seleccion: mientras queden baneos y con posiciones asignadas
+  refreshBestBans(position) {
+    const d = this.draft.state;
+    if (!position || !d.hasBans || d.bansDone || !this.champions.ddragon) return this.recommender.setBest(null);
+    const pick = this.config.get().pick;
+    const me = d.myChampionId || (this.champSelect.pickAllowed(position) && pick?.id) || 0;
+    this.bans.update(me, ROLE_FROM_POSITION[position], d.allies.filter(a => !a.isMe));
+    // Los baneos e intenciones cambian sin que cambie la lista
+    const sig = JSON.stringify([d.bans, d.allies.map(a => a.championId), d.enemies.map(e => e.championId), me, d.myBanDone, this.config.get().autoBan]);
+    if (sig !== this.bansSig || !this.recommender.rows.best) { this.bansSig = sig; this.banMe = me; this.showBestBans(); }
+  }
+
+  showBestBans() {
+    const d = this.draft.state;
+    if (!d.active || !this.bans.list.length) return;
+    const out = new Set([this.banMe, ...d.bans.ally, ...d.bans.enemy, ...d.allies.map(a => a.championId), ...d.enemies.map(e => e.championId)]);
+    const items = this.bans.list.filter(b => !out.has(b.id)).slice(0, 3).map((b, i) => ({ id: b.id, name: b.name, text: `${i + 1}.º`, tip: b.why }));
+    const auto = this.config.get().autoBan && !d.myBanDone;
+    this.recommender.setBest(items, auto ? this.champSelect.manualBan?.id || items[0]?.id || null : null);
+  }
+
+  // Campeon que va a banear la app sola, para que el coach no proponga otro
+  autoBanName() {
+    const d = this.draft.state;
+    if (!this.config.get().autoBan || d.myBanDone || d.bansDone) return null;
+    return this.champSelect.manualBan?.name || this.recommender.rows.best?.items[0]?.name || null;
   }
 
   // Rol para las recomendaciones de baneo: el elegido a mano, el asignado en la seleccion o ''
@@ -367,6 +404,7 @@ class Companion extends EventEmitter {
   async onPhaseChange(prev, phase) {
     // La recopilacion OTP para cuando la API hace falta para otra cosa (scouting y post-partida)
     this.otp.paused = ['GameStart', 'WaitingForStats', 'PreEndOfGame', 'EndOfGame'].includes(phase);
+    if (phase === 'ChampSelect' || prev === 'ChampSelect') { this.bans.reset(); this.recommender.setBest(null); }
     if (phase === 'ChampSelect') { this.draftCoach.reset(); this.draft.start(); }
     else if (prev === 'ChampSelect') { this.draftCoach.reset(); this.draft.stop(); }
 
@@ -445,6 +483,7 @@ class Companion extends EventEmitter {
         this.refreshRecs();
       }
       await this.draft.update(session, this.config.get().role);
+      this.refreshBestBans(position);
       // En ARAM no hay baneos ni eleccion que aconsejar
       if (!this.draft.state.bench) this.draftCoach.tick(this.draft.state);
       return this.setStatus([name, ...this.champSelect.statusLines].join('\n'), 'blue');

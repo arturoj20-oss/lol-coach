@@ -8,6 +8,7 @@ const DEFAULTS = {
   pick: null,          // { id, name }
   autoLock: false,
   ban: null,           // { id, name }
+  autoBan: false,      // banear solo el mejor campeon para la seleccion en curso (bans.js); las listas quedan de reserva
   banLists: {},        // baneos por linea, en orden: { jungle: [{ id, name }] }. Van antes que `ban`
   role: '',            // '' = automatico, o top / jungle / mid / adc / support
   startWithWindows: false,
@@ -28,6 +29,7 @@ const DEFAULTS = {
   ai: 'local',          // coach con IA: 'local' (Claude Code del equipo) o 'api' (clave de Anthropic)
   goals: [],            // objetivos de Entrenar: [{ key, target, since }] (training.js)
   autoDraftCoach: null, // coach con IA automatico en la seleccion; null = si con el Claude local, no con la API (se paga)
+  xmas: true,           // decoracion de Navidad mientras dure la temporada (renderer/xmas.js)
   theme: 'dark',        // tema de la ventana: 'dark', 'light' o 'system'
 };
 

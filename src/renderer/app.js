@@ -41,6 +41,7 @@ const App = {
     }
     Object.assign(this.data, snap);
     Theme.set(snap.config?.theme);
+    Xmas.set(snap.config?.xmas);
     Dd.set(snap.champions);
 
     for (const v of VIEWS) {
@@ -67,7 +68,7 @@ const App = {
     const prev = this.data[channel];
     this.data[channel] = data;
     if (channel === 'champions') Dd.set(data);
-    if (channel === 'config') Theme.set(data?.theme);
+    if (channel === 'config') { Theme.set(data?.theme); Xmas.set(data?.xmas); }
     if (channel === 'draft') this.easterEggs(prev, data);
     for (const v of Object.values(this.views)) {
       if (v.channels.includes(channel)) {

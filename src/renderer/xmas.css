@@ -1,0 +1,41 @@
+/* Decoracion de Navidad (xmas.js): solo con <html class="xmas">. Nunca recibe clics; la nieve pasa por delante, muy tenue */
+:root { --snow: #FFFFFF; --xmas-red: #E5484D; --xmas-green: #35B26F; --xmas-gold: #F0C04A; --xmas-blue: #5AA9F0; }
+:root[data-theme="light"] { --snow: #8FB2D6; }
+
+.xmas-snow, .xmas-lights, .xmas-hat { display: none; pointer-events: none; }
+.xmas .xmas-snow { display: block; position: fixed; inset: 0; z-index: 9; color: var(--snow); opacity: .45; }
+
+.xmas .xmas-lights {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 10px;
+  display: flex;
+  gap: 38px;
+  padding-left: 18px;
+  overflow: hidden;
+}
+.xmas-lights i {
+  flex: none;
+  width: 5px;
+  height: 7px;
+  margin-top: 1px;
+  border-radius: 2px 2px 50% 50%;
+  background: var(--c);
+  box-shadow: 0 0 6px var(--c);
+  opacity: .85;
+  animation: xmas-glow 4s ease-in-out infinite;
+}
+.xmas-lights i:nth-child(4n+1) { --c: var(--xmas-red); }
+.xmas-lights i:nth-child(4n+2) { --c: var(--xmas-gold); animation-delay: -1s; }
+.xmas-lights i:nth-child(4n+3) { --c: var(--xmas-green); animation-delay: -2s; }
+.xmas-lights i:nth-child(4n) { --c: var(--xmas-blue); animation-delay: -3s; }
+.xmas-still .xmas-lights i { animation-play-state: paused; }
+@keyframes xmas-glow { 50% { opacity: .35; } }
+
+.xmas .brand { position: relative; }
+.xmas .xmas-hat { display: block; position: absolute; left: 5px; top: 7px; transform: rotate(-10deg); }
+.xmas .brand .xmas-hat svg { display: block; width: 21px; height: 16px; }
+.hat-red { fill: var(--xmas-red); }
+.hat-white { fill: #F4F6FA; stroke: rgba(0, 0, 0, .18); stroke-width: .5; }

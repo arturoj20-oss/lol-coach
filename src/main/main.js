@@ -148,7 +148,7 @@ function cleanConfig(patch) {
   const clean = {};
   const bool = v => !!v;
   const num = (v, min, max, step = 1) => Math.min(max, Math.max(min, Math.round((Number(v) || 0) / step) * step));
-  for (const key of ['autoAccept', 'autoLock', 'startWithWindows', 'gameCampTimers', 'csAuto', 'otpBuilds', 'autoDraftCoach']) {
+  for (const key of ['autoAccept', 'autoLock', 'autoBan', 'xmas', 'startWithWindows', 'gameCampTimers', 'csAuto', 'otpBuilds', 'autoDraftCoach']) {
     if (key in patch) clean[key] = bool(patch[key]);
   }
   if ('acceptDelay' in patch) clean.acceptDelay = num(patch.acceptDelay, 0, 10);

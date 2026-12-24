@@ -23,6 +23,7 @@ class Recommender extends EventEmitter {
     this.counterKey = null;
     this.rows = {
       counter: { title: COUNTER_TITLE, items: [], empty: 'Elige tu campeón arriba' },
+      best: null,   // mejores baneos de la seleccion en curso (bans.js); null fuera
       global: { title: GLOBAL_TITLE, items: [], empty: 'Elige tu campeón arriba' },
       mine: { title: MINE_TITLE, items: [], empty: 'Elige tu campeón arriba' },
     };
@@ -109,6 +110,13 @@ class Recommender extends EventEmitter {
 
   setRow(which, title, items, empty) {
     this.rows[which] = { title, items: items || [], empty };
+    this.emit('change', this.rows);
+  }
+
+  // Mejores baneos de la seleccion (BanAdvisor); null = sin fila. target: el que va a banear la app sola
+  setBest(items, target = null) {
+    if (!items && !this.rows.best) return;
+    this.rows.best = items && { title: `Mejor baneo ahora${target ? ' (la app baneará el marcado)' : ''}:`, items, target, empty: 'Todos los recomendados están cogidos' };
     this.emit('change', this.rows);
   }
 
@@ -216,7 +224,7 @@ class Recommender extends EventEmitter {
         .sort((a, b) => score(b) - score(a) || b.games - a.games)
         .slice(0, 3);
       const mainPos = Object.entries(positions).sort((a, b) => b[1] - a[1])[0];
-      return { played: games.length, top, position: mainPos ? mainPos[0] : '' };
+      return { played: games.length, top, rivals: stats, position: mainPos ? mainPos[0] : '' };
     } catch (e) {
       return { error: `Historial: ${e.message}` };
     }

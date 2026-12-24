@@ -36,6 +36,7 @@ Lo va a leer en unos segundos durante la selección: sé muy breve. Responde en 
 sencillo (títulos con ##, listas con -), con estas secciones:
 ## Baneo
 Solo si la fase es de baneos: un campeón y por qué en una línea, y una alternativa. Si ya pasaron los baneos, omite la sección.
+Si viene baneo_automatico, la app va a banear a ese campeón: di solo por qué conviene, en una línea.
 ## Pick
 Los dos mejores campeones para ESTA partida (pueden coincidir o no con los de la app), una línea cada uno con el
 motivo concreto: rivales, composición, tipo de daño, su soltura con el campeón. Si ya ha bloqueado, valora su pick.
@@ -179,7 +180,7 @@ class Coach {
   // Consejo de baneo y pick con el estado de la seleccion. Solo campeones y roles: nunca nombres de jugadores
   // stage: momento de la seleccion (draftcoach.js)
   // Devuelve { text, runes }; runes: { championId, keystone, name } de la piedra angular que recomienda, o null
-  async draftAdvice(draft, recs, pool, stage = 'manual') {
+  async draftAdvice(draft, recs, pool, stage = 'manual', autoBan = null) {
     if (!draft?.active) throw new Error('No estás en la selección de campeones');
     const name = id => (id > 0 ? this.champions.name(id) || String(id) : null);
     const role = r => ROLE_NAMES[r] || r || 'desconocido';
@@ -208,7 +209,9 @@ class Coach {
         campeon: name(p.championId), puntuacion: p.score, tier: p.metaTier,
         victorias_meta: p.metaWinRate != null ? `${Math.round(p.metaWinRate * 1000) / 10}%` : null, motivos: p.reasons,
       })),
+      baneo_automatico: autoBan,
       baneos_recomendados: recs ? {
+        mejores_para_esta_seleccion: (recs.best?.items || []).map(i => `${i.name}: ${i.tip}`),
         titulos: [recs.global?.title, recs.mine?.title, recs.counter?.title].filter(Boolean),
         global: (recs.global?.items || []).map(i => `${i.name} (${i.text})`),
         para_ti: (recs.mine?.items || []).map(i => `${i.name} (${i.text})`),
