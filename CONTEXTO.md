@@ -198,7 +198,8 @@ Fuentes de datos: LCU, Live Client Data (`127.0.0.1:2999`), Riot API, MCP públi
 - 23/12: **publicada la v1.2.19** (datos de mains de todos los campeones y menos memoria).
 - 24/12, **primera partida real con la 1.2.19** (23/12, Flexible, 41 min, en rojo), mirada en el registro:
   - Bien: actualización automática, coach de la selección (4 consejos, de 4 a 6 s), runas y objetos importados, scouting y descarga de la partida al acabar.
-  - **CS del Tab** contra la línea temporal de Riot (3 partidas): error medio de 2 a 4 CS en todos menos el **jungla rival**, del que el juego solo da una parte (99 de 319). La diferencia de CS en la jungla era falsa: quitada en main, sin publicar. Tu total sí es fiable.
+  - **CS del Tab** contra la línea temporal de Riot (3 partidas): error medio de 2 a 4 CS en todos menos el **jungla rival**, del que el juego solo da una parte (99 de 319). La diferencia de CS en la jungla era falsa: quitada en la v1.2.20. Tu total sí es fiable.
   - Memoria de la app: de unos 590 a unos 390 MB sin partida en marcha.
-  - Sin comprobar: los lados de las etiquetas del Tab (`tab-capture.png` se hizo en el segundo 7, antes de pintarse el marcador).
+  - Los lados de las etiquetas del Tab, **confirmados por el usuario** jugando en rojo. (`tab-capture.png` no sirvió: se hizo en el segundo 7, antes de pintarse el marcador.)
+- 24/12: **publicada la v1.2.20** (sin diferencia de CS en la jungla).
 - **Revisar con el parche 27.1** (previsto hacia el 07/01/2027): tiempos de campamentos y objetivos (`objectives.js`) y si la primera limpieza sigue leyéndose igual (`jungle.js`).

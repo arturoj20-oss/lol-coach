@@ -105,6 +105,7 @@ const App = {
       '<b>Mains de todos los campeones</b>: builds y enfrentamientos de 504 mains, con partidas hasta el 22 de diciembre y sin necesitar clave de Riot. Solo faltan Nunu, Kog\'Maw, Rek\'Sai, Renata y Wukong.',
       'La app gasta bastante <b>menos memoria</b> y arranca antes.',
     ],
+    '1.2.20': ['El <b>Tab</b> ya no muestra la diferencia de CS en la jungla: el juego no da todos los campamentos del jungla rival y la cifra era falsa.'],
   },
 
   whatsNew() {
