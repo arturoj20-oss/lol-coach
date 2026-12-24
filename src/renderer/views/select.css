@@ -456,3 +456,5 @@
 
 .bp-hstat { margin-left: 6px; color: var(--text-muted); font-weight: 400; }
 .tier-badge.t0 { background: var(--accent-2); color: var(--on-accent-2); }
+.ai-rune { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; padding: 8px 10px; background: var(--surface-3); border-radius: 8px; }
+.ai-rune .grow { flex: 1; }

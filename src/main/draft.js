@@ -168,6 +168,26 @@ function buildFrom(data, championId, role) {
 // Build con la opcion elegida aplicada (cada opcion es una build completa y coherente: runas, nucleo,
 // botas y situacionales del mismo tipo de dano; ver buildsets.js)
 // Las opciones pueden venir de OP.GG o de U.GG: cada una trae tambien sus hechizos, inicial y habilidades
+// Las piedras angulares mas jugadas del campeon entre las builds que se pueden importar, para que el coach
+// elija una contra el equipo enemigo. La popularidad es la de U.GG (todas las partidas del parche); sin ella,
+// la de cada build. index: la primera build de la lista con esa runa
+function runeChoices(build, max = 4) {
+  const out = new Map();
+  (build?.options || []).forEach((o, index) => {
+    if (!o.keystone) return;
+    if (!out.has(o.keystone)) out.set(o.keystone, { keystone: o.keystone, index, label: o.label, perks: o.runes?.perks || [], sources: [] });
+    out.get(o.keystone).sources.push({ source: o.source, games: o.games || 0, winRate: o.winRate ?? null, vs: o.source === 'opgg' && !o.general ? build.vs : null });
+  });
+  for (const c of out.values()) {
+    const rows = (build.uggKeystones || []).filter(k => k.keystone === c.keystone && k.games);
+    const games = rows.reduce((n, k) => n + k.games, 0);
+    // Las de U.GG, con todas sus variantes juntas
+    if (games) c.sources = [...c.sources.filter(s => s.source !== 'ugg'), { source: 'ugg', games, winRate: rows.reduce((n, k) => n + k.winRate * k.games, 0) / games, vs: null }];
+    c.played = games || Math.max(0, ...c.sources.filter(s => s.source === 'ugg' || !build.uggKeystones?.length).map(s => s.games));
+  }
+  return [...out.values()].sort((a, b) => b.played - a.played).slice(0, max);
+}
+
 function applyChoice(build, index) {
   const o = build.options?.[index];
   if (!o) return build;
@@ -414,6 +434,7 @@ class Draft extends EventEmitter {
       const u = await Promise.race([uggP, new Promise(r => setTimeout(() => r(late), UGG_WAIT))]);
       if (this.buildKey !== token) return;
       build.options = mergeBuilds(opggOptions, u && u !== late ? u.options : [], otpOptions);
+      build.uggKeystones = u && u !== late ? u.keystones : null;
       // Como va la recopilacion OTP de este campeon (aviso si aun no hay builds)
       build.otpInfo = this.otp?.running ? this.otp.summary(championId, role) : null;
       if (u === late) uggP.then(x => this.appendBuilds(x, token));
@@ -473,8 +494,7 @@ class Draft extends EventEmitter {
     const b = this.state.build;
     if (!u?.options?.length || this.buildKey !== token || !b) return;
     const options = mergeBuilds(b.options || [], u.options);
-    if (options.length === (b.options || []).length) return;
-    this.state.build = { ...b, options };
+    this.state.build = { ...b, options, uggKeystones: u.keystones };
     this.emitState();
   }
 
@@ -961,4 +981,4 @@ class Draft extends EventEmitter {
   }
 }
 
-module.exports = { Draft, itemSetFor, itemSetFile, mergeItemSets, buildFrom };
+module.exports = { Draft, itemSetFor, itemSetFile, mergeItemSets, buildFrom, runeChoices };

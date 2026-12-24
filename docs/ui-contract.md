@@ -370,4 +370,4 @@ La app cambia sola a Seleccion al entrar en la seleccion.
 
 ## Canal `draftCoach`
 
-`{ loading, text, error, stage, label }`: consejo de la selección. Llega solo si `state.ai.autoDraft`; `askDraftCoach` pide otro a mano y responde por el mismo canal. `text` se conserva mientras `loading`. Configuración: `autoDraftCoach` (`null` = según la vía de IA).
+`{ loading, text, error, stage, label, runes }` (`runes`: `{ championId, keystone, name }` de la piedra angular que aconseja, o null; el botón usa `chooseBuild`): consejo de la selección. Llega solo si `state.ai.autoDraft`; `askDraftCoach` pide otro a mano y responde por el mismo canal. `text` se conserva mientras `loading`. Configuración: `autoDraftCoach` (`null` = según la vía de IA).

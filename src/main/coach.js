@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const Anthropic = require('@anthropic-ai/sdk');
 const { LocalClaude } = require('./localclaude');
+const { runeChoices } = require('./draft');
 const { ROLE_NAMES } = require('./util');
 
 const MODEL = 'claude-opus-5-5';
@@ -29,7 +30,7 @@ const DRAFT_SYSTEM = `Eres un entrenador de League of Legends que ayuda en la se
 de nivel Esmeralda. Recibes en JSON el estado de la selección: la fase (baneos o picks y si es su turno), su rol,
 los campeones aliados con su rol, los enemigos ya visibles, los baneos, su pool de campeones con partidas y
 porcentaje de victorias, los picks que recomienda la app (puntuación y motivos basados en OP.GG y su historial)
-y los baneos recomendados.
+y los baneos recomendados. Si ya tiene campeón, también las piedras angulares más jugadas con él (runas_mas_jugadas).
 
 Lo va a leer en unos segundos durante la selección: sé muy breve. Responde en español de España, en markdown
 sencillo (títulos con ##, listas con -), con estas secciones:
@@ -38,11 +39,18 @@ Solo si la fase es de baneos: un campeón y por qué en una línea, y una altern
 ## Pick
 Los dos mejores campeones para ESTA partida (pueden coincidir o no con los de la app), una línea cada uno con el
 motivo concreto: rivales, composición, tipo de daño, su soltura con el campeón. Si ya ha bloqueado, valora su pick.
+## Runas
+Solo si viene runas_mas_jugadas: elige UNA de esa lista, nunca otra, la que mejor funcione contra los campeones enemigos
+visibles. Una línea con el motivo concreto (aguante, movilidad, alcance, control o daño de los rivales, y tu rival de línea)
+y otra con cuándo sería mejor la segunda opción. Ten en cuenta las cifras: con pocas partidas o diferencias de 1 o 2 puntos
+no demuestran nada, y las de fuentes distintas no se comparan entre sí; si nada en los rivales pide otra cosa, la más jugada.
+Si la lista solo tiene una, confírmala en una línea. Con rivales sin revelar, di que es provisional.
 ## Plan
 Dos o tres puntos sobre cómo jugar la composición: condición de victoria, qué rival vigilar, fuerza en la partida
 temprana o tardía.
 Usa solo las cifras que vengan en los datos; lo demás, razónalo con conocimiento general del juego sin inventar
-porcentajes. Si faltan enemigos por revelar, dilo y céntrate en lo que hay.`;
+porcentajes. Si faltan enemigos por revelar, dilo y céntrate en lo que hay.
+Si has escrito la sección Runas, añade al final del todo una línea aparte con el id de la elegida, así: RUNA=1234`;
 
 const PLAN_SYSTEM = `Eres un entrenador de League of Legends. Recibes en JSON las tendencias de un jugador en un rol: cada métrica con
 su media, la de sus rivales directos en esas mismas partidas (gente de su nivel), la de sus victorias y sus derrotas,
@@ -170,6 +178,7 @@ class Coach {
 
   // Consejo de baneo y pick con el estado de la seleccion. Solo campeones y roles: nunca nombres de jugadores
   // stage: momento de la seleccion (draftcoach.js)
+  // Devuelve { text, runes }; runes: { championId, keystone, name } de la piedra angular que recomienda, o null
   async draftAdvice(draft, recs, pool, stage = 'manual') {
     if (!draft?.active) throw new Error('No estás en la selección de campeones');
     const name = id => (id > 0 ? this.champions.name(id) || String(id) : null);
@@ -177,8 +186,12 @@ class Coach {
     // Por si la lista de picks aun no se ha recalculado: fuera los ya baneados o elegidos
     const gone = new Set([...draft.bans.ally, ...draft.bans.enemy, ...draft.enemies.map(e => e.championId), ...draft.allies.filter(a => !a.isMe).map(a => a.championId)]);
     const matchup = draft.matchup?.me === draft.myChampionId ? draft.matchup : null;
+    const perk = id => this.champions.ddragon?.runes?.[id]?.name || String(id);
+    // Runas solo con algun rival a la vista: se eligen contra ellos
+    const choices = draft.enemies.some(e => e.championId) && draft.myChampionId && draft.build?.championId === draft.myChampionId ? runeChoices(draft.build) : [];
+    const SOURCE = { opgg: 'OP.GG', ugg: 'U.GG', otp: 'mains Master+' };
     const input = {
-      fase: stage === 'final' ? 'todo elegido: céntrate en el plan'
+      fase: stage === 'final' ? 'todo elegido: céntrate en las runas y el plan'
         : stage === 'ban' || draft.turn === 'ban' ? 'baneos (te toca banear)' : draft.turn === 'pick' ? 'picks (te toca elegir)' : draft.phase || 'selección',
       tu_rol: role(draft.role),
       tu_campeon: name(draft.myChampionId), bloqueado: draft.locked,
@@ -186,6 +199,10 @@ class Coach {
       aliados: draft.allies.filter(a => !a.isMe).map(a => ({ rol: a.position ? role(a.position) : 'sin asignar', campeon: name(a.championId) || 'eligiendo' })),
       enemigos: draft.enemies.map(e => name(e.championId) || 'sin revelar'),
       baneos: { aliados: draft.bans.ally.map(name), enemigos: draft.bans.enemy.map(name) },
+      runas_mas_jugadas: choices.length ? choices.map(c => ({
+        id: c.keystone, piedra_angular: perk(c.keystone), build: c.label, resto_de_la_pagina: c.perks.slice(1, 6).map(perk),
+        datos: c.sources.map(s => ({ fuente: SOURCE[s.source] || s.source, partidas: s.games, victorias: s.winRate != null ? `${Math.round(s.winRate * 1000) / 10}%` : null, ...(s.vs ? { solo_contra: name(s.vs) } : {}) })),
+      })) : null,
       tu_pool_en_el_rol: pool.map(p => ({ campeon: name(p.championId), partidas: p.games, victorias: `${Math.round(p.wins / p.games * 100)}%` })),
       picks_recomendados_por_la_app: draft.picks.filter(p => !gone.has(p.championId)).map(p => ({
         campeon: name(p.championId), puntuacion: p.score, tier: p.metaTier,
@@ -198,7 +215,12 @@ class Coach {
         contra_tu_campeon_preferido: (recs.counter?.items || []).map(i => `${i.name} (${i.text})`),
       } : null,
     };
-    return { text: await this.run({ system: DRAFT_SYSTEM, input, model: 'sonnet', effort: 'low', timeoutMs: 60000 }) };
+    const out = await this.run({ system: DRAFT_SYSTEM, input, model: 'sonnet', effort: 'low', timeoutMs: 60000 });
+    // La marca RUNA=id es para el boton de la tarjeta: no se ensena, y solo vale si es una de la lista
+    const mark = /^[\s*`-]*RUNA\s*=\s*(\d+)[\s*`.]*$/gim;
+    const id = Number([...out.matchAll(mark)].pop()?.[1]);
+    const rune = choices.find(c => c.keystone === id);
+    return { text: out.replace(mark, '').trim(), runes: rune ? { championId: draft.myChampionId, keystone: id, name: perk(id) } : null };
   }
 }
 

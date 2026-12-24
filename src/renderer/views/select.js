@@ -443,7 +443,8 @@ App.register('select', {
           .finally(() => { t.disabled = false; t.classList.remove('busy'); });
       } else if (act === 'choose') {
         // Respuesta inmediata en la lista; el detalle llega con el borrador
-        $$('.bp-row', t.closest('.bp')).forEach(r => { r.classList.toggle('on', r.dataset.index === t.dataset.index); });
+        const panel = t.closest('.bp');
+        if (panel) $$('.bp-row', panel).forEach(r => { r.classList.toggle('on', r.dataset.index === t.dataset.index); });
         window.api.action('chooseBuild', { index: +t.dataset.index })
           .then(() => { if (App.data.draft?.locked) App.toast('Build cambiada: runas y objetos reimportados', 'ok'); })
           .catch(err => App.toast(err.message || 'No se pudo cambiar la build', 'error'));
@@ -620,8 +621,20 @@ App.register('select', {
         <span ${!ai.ready ? raw(`data-tip="${why}"`) : ''}><button class="btn btn-primary small" data-act="aiDraft" ${!ai.ready || st?.loading ? 'disabled' : ''}>${raw(SVG.spark)}${st?.text ? 'Actualizar consejo' : 'Pedir consejo'}</button></span></div>
       ${st?.loading ? html`<div class="ai-loading"><span class="spinner small"></span><span>${st.text ? 'Actualizando con lo que se ve ahora...' : 'Claude está estudiando la selección...'}</span></div>${st.text ? html`<div class="ai-text old">${miniMarkdown(st.text)}</div>` : ''}`
         : st?.error ? html`<div class="notice error">${raw(SVG.warn)}<span class="grow">${st.error}</span></div>${st.text ? html`<div class="ai-text old">${miniMarkdown(st.text)}</div>` : ''}`
-        : st?.text ? html`<div class="ai-text">${miniMarkdown(st.text)}</div>`
-        : html`<p class="muted ai-hint">${ai.ready ? ai.autoDraft ? 'El consejo saldrá solo en unos segundos.' : 'Baneo, pick y plan de partida según los equipos que se ven ahora. Pídelo otra vez cuando se revelen más campeones.' : html`${why}. <button class="link" data-act="settings">Ir a Ajustes</button>`}</p>`}`);
+        : st?.text ? html`${this.aiRunes(st.runes)}<div class="ai-text">${miniMarkdown(st.text)}</div>`
+        : html`<p class="muted ai-hint">${ai.ready ? ai.autoDraft ? 'El consejo saldrá solo en unos segundos.' : 'Baneo, pick, runas y plan de partida según los equipos que se ven ahora. Pídelo otra vez cuando se revelen más campeones.' : html`${why}. <button class="link" data-act="settings">Ir a Ajustes</button>`}</p>`}`);
+  },
+
+  // Runas que aconseja el coach: un clic las importa (las runas nunca cambian solas)
+  aiRunes(r) {
+    const d = App.data.draft;
+    if (!r || r.championId !== d?.myChampionId || d.build?.championId !== r.championId) return '';
+    const options = d.build.options || [];
+    const index = options.findIndex(o => o.keystone === r.keystone);
+    if (index < 0) return '';
+    const on = options[d.choice ?? 0]?.keystone === r.keystone;
+    return html`<div class="ai-rune">${icon('rune', r.keystone, { size: 32, round: true, cls: 'rune' })}<span class="grow">Runa aconsejada: <b class="hi">${r.name}</b></span>
+      ${on ? html`<span class="tag green">${raw(SVG.check)}Elegida</span>` : html`<button class="btn small" data-act="choose" data-index="${index}" data-tip="Elige esa build e importa sus runas${d.locked ? ' y objetos' : ''}">Usar estas runas</button>`}</div>`;
   },
 
   // El resultado llega por el canal draftCoach

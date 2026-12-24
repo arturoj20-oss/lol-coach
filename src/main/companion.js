@@ -77,6 +77,7 @@ class Companion extends EventEmitter {
       // Baneos de la app cargados (para banear) o picks ya puntuados (para elegir)
       ready: stage => stage === 'ban'
         ? ['global', 'counter'].some(k => this.recommender.rows[k]?.items?.length)
+        : stage === 'final' ? !this.draft.state.buildLoading && this.draft.state.build?.championId === this.draft.state.myChampionId   // runas
         : !this.draft.state.loading && this.draft.state.picks?.length > 0,
     });
     this.draftCoach.on('change', s => this.emit('draftCoach', s));

@@ -494,11 +494,11 @@
   };
 
   // Coach IA de la seleccion: como draftcoach.js, llega por su canal
-  const ADVICE = '## Baneo\n- **Lee Sin**: el jungla rival que más castiga a Shaco en la invasión temprana. Alternativa: Rengar.\n\n## Pick\n- **Shaco**: tu campeón más jugado (58% en 24) y el rival no tiene control de visión fuerte.\n- **Viego**: escala mejor si la partida se alarga y tu equipo ya tiene daño mágico.\n\n## Plan\n- Fuerza temprana: busca el gank a nivel 3 en la línea superior.\n- Vigila al Ahri rival: tiene presión de roam a nivel 6.';
+  const ADVICE = '## Baneo\n- **Lee Sin**: el jungla rival que más castiga a Shaco en la invasión temprana. Alternativa: Rengar.\n\n## Pick\n- **Shaco**: tu campeón más jugado (58% en 24) y el rival no tiene control de visión fuerte.\n- **Viego**: escala mejor si la partida se alarga y tu equipo ya tiene daño mágico.\n\n## Runas\n- **Cosecha oscura**: rivales frágiles que mueren rápido en las peleas. Provisional: faltan rivales por revelar.\n- Mejor Lluvia de cuchillas si sale un tanque en la jungla.\n\n## Plan\n- Fuerza temprana: busca el gank a nivel 3 en la línea superior.\n- Vigila al Ahri rival: tiene presión de roam a nivel 6.';
   async function mockAdvice(label = 'Consejo pedido') {
     emit('draftCoach', { ...db.draftCoach, loading: true, error: null });
     await delay(1600);
-    emit('draftCoach', { loading: false, text: ADVICE, error: null, label });
+    emit('draftCoach', { loading: false, text: ADVICE, error: null, label, runes: { championId: 35, keystone: 8128, name: 'Cosecha oscura' } });
     return { text: ADVICE };
   }
 

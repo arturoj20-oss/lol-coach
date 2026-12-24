@@ -11,7 +11,7 @@ const STAGES = {
   ban: 'Baneo', picks: 'Primeras opciones de pick', turn: 'Te toca elegir', final: 'Plan de partida', manual: 'Consejo pedido',
 };
 
-const empty = () => ({ loading: false, text: null, error: null, stage: null, label: null });
+const empty = () => ({ loading: false, text: null, error: null, stage: null, label: null, runes: null });
 
 // Momento actual de la seleccion que merece consejo, o null
 function stageOf(d) {
@@ -22,7 +22,7 @@ function stageOf(d) {
 }
 
 class DraftCoach extends EventEmitter {
-  // ask(stage) -> Promise<{ text }>; ready(): hay datos de la app; enabled(): automatico activado
+  // ask(stage) -> Promise<{ text, runes }>; ready(): hay datos de la app; enabled(): automatico activado
   constructor({ ask, ready, enabled }) {
     super();
     Object.assign(this, { ask, ready, enabled });
@@ -72,9 +72,9 @@ class DraftCoach extends EventEmitter {
     this.set({ loading: true, error: null });
     const mine = () => token === this.token && run === this.current;
     try {
-      const { text } = await this.ask(stage);
+      const { text, runes = null } = await this.ask(stage);
       log(`coach de seleccion (${stage}): respuesta en ${((Date.now() - t0) / 1000).toFixed(1)} s${mine() ? '' : ', descartada'}`);
-      if (mine()) this.set({ loading: false, text, stage, label: STAGES[stage], error: null });
+      if (mine()) this.set({ loading: false, text, runes, stage, label: STAGES[stage], error: null });
       return { text };
     } catch (e) {
       if (mine()) this.set({ loading: false, error: e.message || 'No se pudo pedir el consejo' });
