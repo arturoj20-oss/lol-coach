@@ -196,4 +196,9 @@ Fuentes de datos: LCU, Live Client Data (`127.0.0.1:2999`), Riot API, MCP públi
   - **Memoria** (aprobado por el usuario): las partidas de mains se leen al pedirlas y solo se guardan las de 6 campeones (`KEEP_RECORDS` en `otp.js`). La carga baja de 272 a 8 MB y de 2,1 a 0,5 s, con los mismos resultados en los 173 campeones.
   - Portar a Rust: consultado por el usuario y desaconsejado (la CPU ya es mínima y las esperas son de red). Otras mejoras posibles, sin decidir: cerrar de verdad la ventana en la bandeja (unos 80 MB) y crear el overlay solo en partida (unos 45 MB).
 - 23/12: **publicada la v1.2.19** (datos de mains de todos los campeones y menos memoria).
+- 24/12, **primera partida real con la 1.2.19** (23/12, Flexible, 41 min, en rojo), mirada en el registro:
+  - Bien: actualización automática, coach de la selección (4 consejos, de 4 a 6 s), runas y objetos importados, scouting y descarga de la partida al acabar.
+  - **CS del Tab** contra la línea temporal de Riot (3 partidas): error medio de 2 a 4 CS en todos menos el **jungla rival**, del que el juego solo da una parte (99 de 319). La diferencia de CS en la jungla era falsa: quitada en main, sin publicar. Tu total sí es fiable.
+  - Memoria de la app: de unos 590 a unos 390 MB sin partida en marcha.
+  - Sin comprobar: los lados de las etiquetas del Tab (`tab-capture.png` se hizo en el segundo 7, antes de pintarse el marcador).
 - **Revisar con el parche 27.1** (previsto hacia el 07/01/2027): tiempos de campamentos y objetivos (`objectives.js`) y si la primera limpieza sigue leyéndose igual (`jungle.js`).

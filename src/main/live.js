@@ -170,7 +170,7 @@ class LiveGame extends EventEmitter {
     if (mark < 1 || this.lanesLogged.has(mark)) return;
     this.lanesLogged.add(mark);
     const name = p => this.champions.name(this.championIdOf(p)) || p.championName;
-    const sign = n => `${n >= 0 ? '+' : ''}${n}`;
+    const sign = n => n == null ? '?' : `${n >= 0 ? '+' : ''}${n}`;
     log(`partida ${Math.floor(gameTime / 60)}:${String(Math.floor(gameTime % 60)).padStart(2, '0')}: ` +
       players.map(p => `${p.team}/${p.position || '-'} ${name(p)} ${value(p)} oro ${p.scores?.creepScore ?? '?'} cs (~${this.csOf(p, gameTime)})`).join(' | '));
     log('partida lineas: ' + lanes.map(l => `${l.position} ${sign(l.diff)} oro ${sign(l.csDiff)} cs`).join(' | '));
@@ -372,7 +372,10 @@ class LiveGame extends EventEmitter {
         ally: { championId: this.championIdOf(a), gold: ag, cs: ac, riotId: a.riotId || a.summonerName || '' },
         enemy: { championId: this.championIdOf(e), gold: eg, cs: ec, riotId: e.riotId || e.summonerName || '' },
         // Fuera de la Grieta la pareja es solo por orden: no se comparan
-        diff: rift ? ag - eg : null, csDiff: rift ? ac - ec : null,
+        diff: rift ? ag - eg : null, 
+        // El juego solo cuenta parte de los campamentos del jungla rival (99 de 319 CS en una partida real):
+        // en la jungla la diferencia de CS seria falsa
+        csDiff: rift && pos !== 'JUNGLE' ? ac - ec : null,
       };
     }).filter(Boolean);
     if (rift) this.logLanes(gameTime, players, lanes, value);
@@ -414,7 +417,7 @@ class LiveGame extends EventEmitter {
       buffs: [],
       gold: { ally: 24300, enemy: 22100, diff: 2200 },
       lanes: [['TOP', 86, 5300, 122, 4650], ['JUNGLE', 35, 5100, 64, 5400], ['MIDDLE', 103, 5900, 157, 4800], ['BOTTOM', 222, 4400, 51, 4600], ['UTILITY', 412, 3600, 89, 2650]]
-        .map(([position, a, ag, e, eg], i) => ({ position, isMe: position === 'JUNGLE', ally: { championId: a, gold: ag, cs: 90 + i * 10 }, enemy: { championId: e, gold: eg, cs: 85 + i * 12 }, diff: ag - eg, csDiff: 5 - i * 2 })),
+        .map(([position, a, ag, e, eg], i) => ({ position, isMe: position === 'JUNGLE', ally: { championId: a, gold: ag, cs: 90 + i * 10 }, enemy: { championId: e, gold: eg, cs: 85 + i * 12 }, diff: ag - eg, csDiff: position === 'JUNGLE' ? null : 5 - i * 2 })),
       cs: { total: 98, perMin: 6.4, target: 6.6, auto: { perMin: 6.6, csPerGame: 185, minutes: 28, role: 'jungle', championId: 35 } },
       skillToLevel: 'E', hudScale: this.readHudScale(),
       events: [{ time: 720, text: 'Tu equipo ha matado al Dragón Infernal' }],
