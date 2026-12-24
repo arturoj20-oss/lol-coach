@@ -108,6 +108,10 @@ const App = {
     ],
     '1.2.20': ['El <b>Tab</b> ya no muestra la diferencia de CS en la jungla: el juego no da todos los campamentos del jungla rival y la cifra era falsa.'],
     '1.2.21': ['El <b>Coach IA</b> de la selección te aconseja qué runas llevar contra el equipo rival, entre las más jugadas de tu campeón. Con <b>«Usar estas runas»</b> las importas; nunca se cambian solas.'],
+    '1.2.22': [
+      '<b>Baneo automático</b>: actívalo en Inicio y la app baneará el mejor campeón para cada selección, según tu campeón, tu historial, tu equipo y el meta. Tienes 10 segundos para marcar otro.',
+      '<b>Decoración de Navidad</b> hasta el 28 de febrero. Se quita en Ajustes › General.',
+    ],
   },
 
   whatsNew() {
