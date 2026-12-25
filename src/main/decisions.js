@@ -1,6 +1,7 @@
 // Decisiones ronda a ronda (en que se gasta el oro, cuando se sube, cuando se renueva), sacadas de las lecturas
 // del marcador. Lo usan el coach en directo (tus partidas) y tools/vod.js (partidas de jugadores de elite)
 const { roundIndex, Tracker, Board } = require('./tracker');
+const { features, did } = require('./model');
 
 // Experiencia acumulada al llegar a cada nivel
 const TOTAL = { 1: 0, 2: 0, 3: 2, 4: 8, 5: 18, 6: 38, 7: 74, 8: 134, 9: 202, 10: 270 };
@@ -30,7 +31,7 @@ class Recorder {
     let r = this.rounds.at(-1);
     if (!r || r.stage !== hud.stage) {
       if (r && roundIndex(hud.stage) < roundIndex(r.stage)) return;
-      r = { stage: hud.stage, level: hud.level, gold: hud.gold, health: hud.health, streak: hud.streak, items: hud.bag.length, xpGold: 0, shopGold: 0, rolls: 0, buys: 0 };
+      r = { stage: hud.stage, level: hud.level, xp: hud.xp, gold: hud.gold, health: hud.health, streak: hud.streak, items: hud.bag.length, xpGold: 0, shopGold: 0, rolls: 0, buys: 0 };
       this.rounds.push(r);
       this.last = null;
     }
@@ -53,6 +54,9 @@ class Recorder {
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
 
+// Han salido otras cartas: se ha renovado
+const fresh = (before, slots) => !!before && slots.filter((id, i) => id && id !== before[i]).length >= 3;
+
 // Partidas de una grabacion. rows: [{ hud, slots, chosen } | { offer }] en orden, como las lee la app en directo
 function extract(rows, cost) {
   const games = [], board = new Board(), rec = new Recorder(), tracker = new Tracker(cost);
@@ -72,7 +76,10 @@ function extract(rows, cost) {
     if (!hud) continue;
     const before = tracker.shop, n = count;
     tracker.update(r.slots, hud);
-    rec.update(hud, { newShop: !!before && r.slots.filter((id, i) => id && id !== before[i]).length >= 3, bought: count - n });
+    rec.update(hud, { newShop: fresh(before, r.slots), bought: count - n });
+    // La situacion antes de gastar nada, para aprender de ella
+    const now = rec.rounds.at(-1);
+    if (now?.stage === hud.stage && !now.xpGold && !now.shopGold) now.x = features(hud, tracker.owned, rec.rounds.slice(0, -1), id => cost(id) || 1);
   }
   close();
   return games;
@@ -83,14 +90,18 @@ function toRows(game, g, place) {
   const at = game.rounds.find(r => r.stage === '4-5') || game.rounds.at(-1);
   const early = game.rounds.filter(r => roundIndex(r.stage) < roundIndex('4-2')).reduce((n, r) => n + r.rolls, 0);
   const reroll = at.level <= 7 && early >= 5;
-  return game.rounds.filter(r => r.levelEnd != null).map(({ stage, level, levelEnd, gold, goldEnd, health, streak, xpGold, shopGold, rolls }) => ({ g, place, reroll, stage, level, levelEnd, gold, goldEnd, health, streak, xpGold, shopGold, rolls }));
+  return game.rounds.filter(r => r.levelEnd != null).map(({ x, stage, level, xp, levelEnd, gold, goldEnd, health, streak, xpGold, shopGold, rolls }) => ({ g, place, reroll, stage, level, xp, levelEnd, gold, goldEnd, health, streak, xpGold, shopGold, rolls, x: x || null, y: did({ xpGold, shopGold, rolls }) }));
 }
+
+const NEAR = 1;   // rondas de diferencia que se admiten
 
 // Que hicieron jugadores de elite en una situacion parecida.
 // rows: [{ stage, level, gold, health, streak, reroll, place, levelEnd, goldEnd, xpGold, shopGold }]
 function similar(rows, now, { max = 9 } = {}) {
-  const near = rows.filter(r => r.stage === now.stage && r.levelEnd != null).map(r => {
-    let d = Math.abs(r.level - now.level) * 1.5 + Math.abs(r.gold - now.gold) / 14;
+  const at = roundIndex(now.stage);
+  const near = rows.filter(r => Math.abs(roundIndex(r.stage) - at) <= NEAR && r.levelEnd != null).map(r => {
+    // Las rondas de al lado valen, pero menos
+    let d = Math.abs(roundIndex(r.stage) - at) * 1.2 + Math.abs(r.level - now.level) * 1.5 + Math.abs(r.gold - now.gold) / 14;
     if (r.health != null && now.health != null) d += Math.abs(r.health - now.health) / 28;
     if (r.streak != null && now.streak != null) d += Math.min(2, Math.abs(r.streak - now.streak) / 4);
     if (now.reroll != null && r.reroll != null && r.reroll !== now.reroll) d += 1;
@@ -105,4 +116,4 @@ function similar(rows, now, { max = 9 } = {}) {
   };
 }
 
-module.exports = { Recorder, extract, toRows, similar, median };
+module.exports = { Recorder, fresh, extract, toRows, similar, median };

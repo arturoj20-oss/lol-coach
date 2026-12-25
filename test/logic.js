@@ -68,5 +68,8 @@ const { cardMarks } = require('../src/main/advisor');
 eq('marcas de la tienda', cardMarks(['A', 'A', 'B', null, 'Z'], new Map([['A', 1], ['B', 2]]), [{ buy: ['A'], units: [{ id: 'A', need: 9 }] }]),
   [{ comp: 0, got: 1, need: 9, up: 0 }, { comp: 0, got: 2, need: 9, up: 2 }, { comp: null, got: 2, need: 3, up: 2 }, null, null]);
 const { agree } = require('../src/main/plan');
-const vote = (p, e, h) => agree({ act: p, up: 12 }, { n: 6, up: 0, rolled: 0, spend: 12, ...e }, { stage: '4-3', level: 7, gold: 30, health: 80, ...h }).act;
-eq('la mayoria de la elite manda', [vote('save', { rolled: 4 }), vote('save', { up: 4 }), vote('roll', {}), vote('save', { rolled: 3 }), vote('roll', {}, { health: 20 })], ['roll', 'level', 'save', 'save', 'roll']);
+const vote = (p, g, h) => { const r = agree({ act: p, up: 12 }, null, { stage: '4-3', level: 7, gold: 30, health: 80, ...h }, { save: 0, level: 0, roll: 0, ...g }); return `${r.act} ${r.sure}`; };
+eq('el modelo de la elite manda', [vote('save', { act: 'roll', roll: 0.7 }), vote('save', { act: 'level', level: 0.5 }), vote('roll', { act: 'save', save: 0.9 }), vote('save', { act: 'roll', roll: 0.7 }, { gold: 5 }), vote('roll', { act: 'save', save: 0.9 }, { health: 20 })], ['roll false', 'level false', 'save true', 'save false', 'roll false']);
+const { train } = require('../src/main/model');
+const learned = train(Array.from({ length: 200 }, (_, i) => ({ x: [i % 100, 1], y: i % 100 > 50 ? 1 : 0 })));
+eq('aprende de los ejemplos', [learned([80, 1]).act, learned([10, 1]).act, train([])], ['level', 'save', null]);

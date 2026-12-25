@@ -4,6 +4,7 @@ const path = require('path');
 const { ProDb } = require('./pro');
 const { Guides, phase } = require('./guides');
 const { similar } = require('./decisions');
+const { train, features } = require('./model');
 
 const MIN = 8;          // partidas para decir algo de una composicion
 const WEIGHT = 40;      // cuantas partidas de Challenger pesan tanto como la media general
@@ -51,6 +52,7 @@ class Insight {
     this.stats = new Map();
     this.rows = [];
     try { this.rows = JSON.parse(fs.readFileSync(path.join(this.dir, 'decisions.json'), 'utf8')).rows; } catch { }
+    this.model = train(this.rows.filter(r => r.x && r.level < 10 && r.stage >= '2-1' && r.stage <= '6-1'));
   }
 
   // Añade a cada composicion como le va en Challenger y su guia
@@ -68,6 +70,9 @@ class Insight {
 
   // Lo que hicieron en rondas parecidas a esta
   now(hud, comp) { return hud?.stage && this.rows.length ? similar(this.rows, { ...hud, reroll: comp ? !!(comp.reroll && comp.roll <= 7) : null }) : null; }
+
+  // Que haria la elite: { save, level, roll, act } o null. before: rondas anteriores de esta partida
+  guess(hud, owned, before, cost) { return this.model && hud?.stage && hud.level < 10 ? this.model(features(hud, owned, before, cost)) : null; }
 
   why(deck, stage) { return deck?.guide ? deck.guide[phase(stage)] || deck.guide.key : ''; }
 }

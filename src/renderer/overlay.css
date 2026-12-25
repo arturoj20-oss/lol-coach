@@ -61,3 +61,4 @@ body.ov { font-size: 10.5px; line-height: 1.35; }
 .amark.best { box-shadow: 0 0 0 2px #E9B44C; }
 .amark .tier { display: inline-block; font-size: 1.15em; line-height: 1.4; min-width: 1.8em; }
 .amark span + span:not(.tier) { display: block; margin-top: .15em; }
+#panel .sure { margin-top: 2px; font-size: 9.5px; color: var(--text-muted); }

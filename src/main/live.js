@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { Tracker, Board } = require('./tracker');
 const { suggest, craftable, augmentFit, cardMarks } = require('./advisor');
+const { Recorder, fresh } = require('./decisions');
 const { plan, agree } = require('./plan');
 const { log } = require('./log');
 
@@ -21,6 +22,7 @@ class LiveCoach extends EventEmitter {
     Object.assign(this, { data, tiers, insight, dir, capture, focused, decode, eogFile });
     this.tracker = new Tracker(id => this.data.champions.get(id)?.cost ?? null);
     this.board = new Board();
+    this.rec = new Recorder();   // tus rondas, para comparar con la elite
     this.pinned = null;        // composicion que ha fijado el jugador
     this.leader = null;        // la que iba primera: hace falta algo mas que un empate para cambiarla
     this.picked = [];          // aumentos elegidos
@@ -89,7 +91,7 @@ class LiveCoach extends EventEmitter {
     if (offered && offer) log(`aumentos: ${offer.map(o => o.map(id => this.data.augments.get(id)?.name).join(' / ')).join(' | ')}`);
     const before = JSON.stringify(this.board.now);
     const { hud, newGame } = this.board.update(raw);
-    if (newGame) { log('partida nueva'); this.tracker.reset(); this.forget(); }
+    if (newGame) { this.rec.reset(); log('partida nueva'); this.tracker.reset(); this.forget(); }
     for (const id of (offer || []).flat()) this.offered.add(id);
     let took = false;
     for (const id of chosen) {
@@ -97,7 +99,9 @@ class LiveCoach extends EventEmitter {
       if (this.seen.get(id) === 2 && !this.picked.includes(id)) { this.picked.push(id); took = true; log(`aumento elegido: ${this.data.augments.get(id)?.name}`); }
     }
     if (hud) this.setBag(hud.bag);
+    const cards = this.tracker.shop;
     const read = slots && this.tracker.update(slots, hud);
+    if (hud && slots) this.rec.update(hud, { newShop: fresh(cards, slots) });
     if (read || turned || newGame || took || was !== located || offered || JSON.stringify(this.board.now) !== before) this.push();
   }
 
@@ -149,7 +153,7 @@ class LiveCoach extends EventEmitter {
 
   forget() { this.picked = []; this.pinned = null; this.leader = null; this.offered.clear(); this.seen.clear(); this.bagKey = null; }
 
-  reset() { this.tracker.reset(); this.board.reset(); this.forget(); this.push(); }
+  reset() { this.rec.reset(); this.tracker.reset(); this.board.reset(); this.forget(); this.push(); }
 
   fail(text) { this.error = text; this.push(); }
 
@@ -157,9 +161,10 @@ class LiveCoach extends EventEmitter {
     const { owned, shop, parts } = this.tracker;
     const crafts = craftable(this.tiers.items, parts).map(i => i.id);
     const cost = id => this.data.champions.get(id)?.cost || 1, augment = id => this.tiers.augments.find(a => a.id === id);
-    const comps = suggest({ decks: this.data.decks, owned, shop: shop || [], crafts, cost, picked: this.picked.map(augment).filter(Boolean), age: id => this.tracker.age(id), pinned: this.pinned, leader: this.leader });
+    const comps = suggest({ decks: this.data.decks, owned, shop: shop || [], crafts, cost, picked: this.picked.map(augment).filter(Boolean), age: id => this.tracker.age(id), pinned: this.pinned, leader: this.leader, level: this.board.now?.level });
     this.leader = owned.size ? comps[0]?.id : null;
     const hud = this.board.now;
+    const guess = this.insight?.guess(hud, owned, this.rec.rounds.filter(r => r.stage !== hud?.stage), cost) || null;
     const elite = this.insight?.now(hud, owned.size ? comps[0] : null) || null;
     // Por que se juega asi en esta fase, segun la guia de la composicion
     for (const c of comps) c.why = this.insight?.why(this.data.decks.find(d => d.id === c.id), hud?.stage) || '';
@@ -173,7 +178,7 @@ class LiveCoach extends EventEmitter {
       parts: Object.fromEntries(parts), crafts, offer: this.offer || null, helps, picked: this.picked,
       elite,
       hud: hud && { level: hud.level, xp: hud.xp, need: hud.need, gold: hud.gold, stage: hud.stage },
-      plan: agree(plan({ hud, comp: owned.size ? comps[0] : null, cost, name: id => this.data.champions.get(id)?.name || id }), elite, hud), comps,
+      plan: agree(plan({ hud, comp: owned.size ? comps[0] : null, cost, name: id => this.data.champions.get(id)?.name || id }), elite, hud, guess), comps,
     };
   }
 

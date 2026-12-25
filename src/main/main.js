@@ -94,7 +94,8 @@ const uiScale = () => Math.round(screen.getPrimaryDisplay().bounds.height / 720 
 
 // Esquina a la que esta pegado el panel: abajo a la derecha, que el juego deja libre, o donde se haya arrastrado.
 // En la mitad de abajo crece hacia arriba, y al reves
-function place(h = overlay.getBounds().height) {
+function place(h = overlay.isDestroyed() ? 0 : overlay.getBounds().height) {
+  if (exiting || overlay.isDestroyed()) return;
   const { bounds } = screen.getPrimaryDisplay(), k = uiScale(), width = Math.ceil(PANEL.width * k), saved = readPrefs().panel;
   const spot = saved && screen.getAllDisplays().some(d => saved.x >= d.bounds.x && saved.x < d.bounds.x + d.bounds.width && saved.y >= d.bounds.y && saved.y <= d.bounds.y + d.bounds.height)
     ? saved : { x: bounds.x + bounds.width - width - Math.round(PANEL.margin * k), y: bounds.y + bounds.height - Math.round(PANEL.margin * k), up: true };

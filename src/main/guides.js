@@ -41,12 +41,14 @@ function object(text, name) {
   return null;
 }
 
-// { id, title, units: [ids], key, early, mid, late, augments: ['Objetos', ...] }
+// { id, title, units: [ids], key, early, mid, late, augments: ['Objetos', ...], starts: [{ 4: [ids], 5: [ids], ... }] }
 function guide(text) {
   const c = object(text, 'comp'), s = c?.deck_detail_sections;
   if (!s) return null;
   const units = [...new Set((c.board || []).map(u => u.champion?.apiName).filter(Boolean))];
-  return { id: c.id, title: c.title, units, carry: (c.board || []).filter(u => u.carry).map(u => u.champion?.apiName).filter(Boolean), key: s.key || '', early: s.early || '', mid: s.mid || '', late: s.late || '', augments: c.augment_priority || [] };
+  // Tableros recomendados por nivel, uno por cada forma de empezar
+  const starts = (c.buildup || []).map(b => Object.fromEntries(Object.entries(b.boards || {}).map(([n, l]) => [n, [...new Set((l || []).map(u => u.champion?.apiName).filter(Boolean))]]).filter(([, l]) => l.length))).filter(b => Object.keys(b).length);
+  return { id: c.id, title: c.title, units, carry: (c.board || []).filter(u => u.carry).map(u => u.champion?.apiName).filter(Boolean), key: s.key || '', early: s.early || '', mid: s.mid || '', late: s.late || '', augments: c.augment_priority || [], starts };
 }
 
 class Guides {

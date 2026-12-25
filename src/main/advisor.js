@@ -1,5 +1,6 @@
 // Composiciones que mejor encajan con tus fichas, tu tienda y tus componentes. Sin red
 const FIT_MAX = 6, GOLD = 12, REUSE = 1;   // tus fichas pesan mas cuanto mas oro llevas invertido
+const START = 4;     // peso de los inicios que recomienda la guia
 const FIT = 3, STRENGTH = 0.8, SHOP = 0.35, ITEM = 0.3, MAX_ITEMS = 3, AUGMENT = 0.6, NEEDS = 1.2;
 const STAY = 0.25;   // ventaja de la que ya iba primera, para que no bailen con cada compra
 const OLD = 8;       // rondas sin comprar mas copias: es probable que ya no la tengas
@@ -29,10 +30,20 @@ function augmentFit(augment, deck) {
   return trait || augment.units?.some(id => deck.units.some(u => u.id === id && u.core)) ? 1 : 0;
 }
 
+// Parte de tus fichas (por su coste) que sale en alguna de las formas de empezar la composicion, segun su guia
+function opening(deck, owned, cost, level) {
+  const starts = deck.guide?.starts || [], total = [...owned].reduce((n, [id, k]) => n + Math.min(k, 3) * cost(id), 0);
+  if (!starts.length || !total) return 0;
+  return Math.max(...starts.map(s => {
+    const ids = new Set(Object.entries(s).filter(([n]) => Number(n) <= Math.max(5, level + 1)).flatMap(([, l]) => l));
+    return [...owned].reduce((n, [id, k]) => n + (ids.has(id) ? Math.min(k, 3) * cost(id) : 0), 0) / total;
+  }));
+}
+
 // decks: [{ id, name, tier, avg, top4, units: [{ id, stars, core, items }] }]; owned: Map(id -> copias)
 // shop: [id|null]; crafts: ids de objetos que puedes fabricar; cost: id -> coste; picked: aumentos elegidos;
 // age: id -> rondas desde la ultima compra. Devuelve las mejores, de mas a menos
-function suggest({ decks, owned, shop = [], crafts = [], cost = () => 1, picked = [], age = () => 0, pinned = null, leader = null, max = 3 }) {
+function suggest({ decks, owned, shop = [], crafts = [], cost = () => 1, picked = [], age = () => 0, pinned = null, leader = null, level = null, max = 3 }) {
   const visible = shop.filter(Boolean), can = new Set(crafts);
   // Una copia suelta de hace muchas rondas pesa la mitad: seguramente la has vendido
   const sure = id => ((owned.get(id) || 0) < 3 && age(id) >= OLD ? 0.5 : 1);
@@ -56,7 +67,9 @@ function suggest({ decks, owned, shop = [], crafts = [], cost = () => 1, picked 
     const make = [...new Set(d.units.flatMap(u => u.items))].filter(i => can.has(i));
     const help = picked.reduce((n, a) => n + augmentFit(a, d), 0);
     const lacks = (d.needs || []).filter(n => n.type === 'augment' && !picked.some(a => a.id === n.id));
-    const score = (FIT + Math.min(FIT_MAX, total / GOLD)) * (fit + reuse * REUSE) + STRENGTH * (4.6 - (d.pro?.strength ?? d.avg)) + SHOP * buy.length + ITEM * Math.min(MAX_ITEMS, make.length) + AUGMENT * help - NEEDS * lacks.length + (d.id === leader ? STAY : 0);
+    // Al principio cuenta como se empieza; desde el nivel 8, solo el tablero final
+    const start = level ? START * Math.min(1, Math.max(0, (8 - level) / 3)) * opening(d, owned, cost, level) : 0;
+    const score = start + (FIT + Math.min(FIT_MAX, total / GOLD)) * (fit + reuse * REUSE) + STRENGTH * (4.6 - (d.pro?.strength ?? d.avg)) + SHOP * buy.length + ITEM * Math.min(MAX_ITEMS, make.length) + AUGMENT * help - NEEDS * lacks.length + (d.id === leader ? STAY : 0);
     return { id: d.id, name: d.name, tier: d.tier, avg: d.avg, top4: d.top4, traits: d.traits, roll: d.roll, level: d.level, reroll: d.reroll, needs: d.needs || [], units, buy, make, fit, score };
   }).sort((a, b) => (b.id === pinned) - (a.id === pinned) || b.score - a.score).slice(0, max);
 }

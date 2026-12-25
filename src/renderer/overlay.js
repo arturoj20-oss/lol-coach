@@ -22,6 +22,7 @@ function body() {
   const comps = big || !live.comps.length ? live.comps : live.comps.slice(0, 1);
   return `${note ? `<p class="why">${esc(note)}</p>` : advice()}
     ${comps.map((c, i) => comp(c, i)).join('')}
+    ${live.owned.length && !live.pinned && live.hud?.stage < '4-5' ? '<p class="sure">Composición orientativa: se concreta hacia la fase 5</p>' : ''}
     ${!big && live.comps.length > 1 && !live.pinned ? `<div class="alts">${live.comps.slice(1).map((c, i) => `<button type="button" class="alt w${i + 1}" data-pin="${esc(c.id)}" title="Ir a por ${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>` : ''}
     ${big ? mine() : ''}`;
 }
@@ -32,7 +33,8 @@ function advice() {
   // Solo si respalda el consejo y no lo dice ya el motivo
   const n = !e || /élite/.test(p.why || '') ? 0 : { level: e.up, roll: e.rolled, save: e.n - Math.max(e.up, e.rolled) }[p.act] || 0;
   const said = n && n > e.n / 2 ? `${n} de ${e.n} ${{ level: 'compraron experiencia', roll: `renovaron, unos ${e.spend} de oro`, save: 'ahorraron' }[p.act]}` : '';
-  return `${p.why ? `<p class="why">${esc(p.why)}</p>` : ''}${said ? `<p class="elite" title="Partidas de jugadores de Challenger en la misma ronda, con nivel, oro, vida y racha parecidos">Élite en tu situación: ${esc(said)}</p>` : ''}`;
+  const sure = p.sure == null ? '' : `<p class="sure" title="Medido con partidas de élite que el coach no conocía">${p.sure ? 'Consejo claro: acierta 8 de cada 10' : 'Orientativo: en rondas así la élite no siempre hace lo mismo'}</p>`;
+  return `${p.why ? `<p class="why">${esc(p.why)}</p>` : ''}${said ? `<p class="elite" title="Partidas de jugadores de Challenger en la misma ronda, con nivel, oro, vida y racha parecidos">Élite en tu situación: ${esc(said)}</p>` : ''}${sure}`;
 }
 
 function comp(c, i) {

@@ -21,7 +21,7 @@ Coach en directo para Teamfight Tactics. App independiente de LoL Coach (rama `m
 - `hud.js`: nivel, experiencia, oro, racha, tu vida, ronda y objetos sin equipar. No depende del idioma del juego. De la lista de jugadores solo lee la cifra grande, que es la tuya.
 - Overlay: panel pequeño abajo a la derecha (hueco libre del juego) y marcas encima de las cartas de la tienda y de los aumentos, que dejan pasar los clics. Alt+C amplía, Alt+V oculta. Se puede fijar una composición.
 - Lo aprendido de Challenger está en `%APPDATA%\TFT Coach\pro`: tableros finales y guías se renuevan solos cada pocos días, despacio y nunca en partida. `decisions.json` (decisiones por ronda sacadas de vídeos de YouTube con el mismo lector) se rehace a mano con `tools`. Sin nombres de jugadores. **Nada de esto va al repositorio.**
-- El consejo sale de reglas (racha, vida, nivel, composición) y cede ante lo que hizo una mayoría clara en rondas parecidas.
+- Qué hacer con el oro lo decide `model.js`, que aprende de las rondas de la élite al abrir la app; las reglas de `plan.js` ponen el motivo y mandan con poca vida. En la composición cuentan, hasta el nivel 8, los inicios que recomienda cada guía.
 
 ## Estado
 - 25/12/2026, v0.1.0: probado con pantallas simuladas (18 de 18 tiendas localizadas, 875 de 875 cartas bien) y la app completa con una partida falsa. **Falta probarlo en una partida real**: no se sabe si la tienda del juego usa las mismas ilustraciones ni el título exacto de la ventana. Si no la encuentra, guarda hasta 5 capturas en `%APPDATA%\TFT Coach\capturas` para ajustarlo.
@@ -30,7 +30,10 @@ Coach en directo para Teamfight Tactics. App independiente de LoL Coach (rama `m
 - 25/12/2026, v0.2.0: tier lists, aumentos en directo, componentes, historial y análisis con Claude. Aumentos en pantallas simuladas: 47 de 48 localizadas y sus 141 iconos bien, sin falsos en fondos. **El tamaño y el fondo reales de las cartas de aumento están sin confirmar.**
 
 - 25/12/2026, v0.3.0: marcador, consejo de oro con su motivo, rasgos, base de Challenger (unos 5.300 tableros, 40 guías y las decisiones de 22 partidas grabadas) y overlay nuevo. Probado con partidas grabadas completas, en inglés y coreano, pasadas por la app real.
-- Medido con cada partida apartada de la base: el consejo coincide con lo que hizo la élite en el 57 % de las compras de experiencia, el 66 % de las renovaciones y el 72 % de los ahorros (69 % en total; decir siempre «ahorra» acertaría el 74 %, pero ninguna de las otras dos). La primera composición sugerida es la que acabaron jugando en 3 de 16 partidas en 3-2, 6 de 17 en 4-2 y 13 de 16 en 5-1.
+- 25/12/2026, v0.4.0: el usuario pidió llegar al 80 % de certeza ampliando la base. **Medido con la app entera y cada partida apartada de la base** (491 rondas): 69 % de acierto en qué hacer con el oro (antes 57 %; el 69 % que se dio con la v0.3.0 dejaba fuera rondas). Por lo que hizo la élite: ahorrar 80 %, comprar experiencia 44 %, renovar 47 %. Cuando aconseja ahorrar «claro» (55 % de las rondas) acierta el 84 %. Decir siempre «ahorra» daría un 69 %.
+- **Más partidas casi no ayudan**: de 5 a 22 para aprender, el acierto total pasa del 69,6 % al 71,4 %. En la misma situación la élite no siempre hace lo mismo.
+- Composición con la que acabaron, entre las tres sugeridas: 5 de 18 en 3-2, 9 de 19 en 4-2 y 16 de 18 en 5-1 (la primera, 14 de 18). El panel avisa de que es orientativa hasta entonces.
+- YouTube cortó las consultas (límite de peticiones y «demuestra que no eres un robot»): no saltárselo ni usar las cookies del usuario. Si se piden más vídeos, de uno en uno y despacio.
 
 ## Pendiente
 - **Probarlo en una partida real**: título de la ventana y capturas del juego en español.
