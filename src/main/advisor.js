@@ -1,5 +1,8 @@
 // Composiciones que mejor encajan con tus fichas, tu tienda y tus componentes. Sin red
-const FIT = 3, STRENGTH = 0.8, SHOP = 0.35, ITEM = 0.3, MAX_ITEMS = 3;
+const FIT_MAX = 6, GOLD = 12, REUSE = 1;   // tus fichas pesan mas cuanto mas oro llevas invertido
+const FIT = 3, STRENGTH = 0.8, SHOP = 0.35, ITEM = 0.3, MAX_ITEMS = 3, AUGMENT = 0.6, NEEDS = 1.2;
+const STAY = 0.25;   // ventaja de la que ya iba primera, para que no bailen con cada compra
+const OLD = 8;       // rondas sin comprar mas copias: es probable que ya no la tengas
 const copies = stars => 3 ** (Math.max(1, stars) - 1);
 
 // Objetos que se pueden fabricar con los componentes que tienes (Map id -> cantidad)
@@ -18,20 +21,31 @@ function closest(decks, ids) {
   return best && best.n >= 0.5 ? best.d : null;
 }
 
+// Cuanto ayuda un aumento a una composicion: 0 nada, 1 nombra uno de sus rasgos o una ficha clave, 2 es el que necesita
+function augmentFit(augment, deck) {
+  if (!augment) return 0;
+  if (deck.needs?.some(n => n.id === augment.id)) return 2;
+  const trait = augment.traits?.some(t => deck.traits?.some(d => d.id === t && d.n >= 2));
+  return trait || augment.units?.some(id => deck.units.some(u => u.id === id && u.core)) ? 1 : 0;
+}
+
 // decks: [{ id, name, tier, avg, top4, units: [{ id, stars, core, items }] }]; owned: Map(id -> copias)
-// shop: [id|null]; crafts: ids de objetos que puedes fabricar; cost: id -> coste. Devuelve las mejores, de mas a menos
-function suggest({ decks, owned, shop = [], crafts = [], cost = () => 1, max = 3 }) {
+// shop: [id|null]; crafts: ids de objetos que puedes fabricar; cost: id -> coste; picked: aumentos elegidos;
+// age: id -> rondas desde la ultima compra. Devuelve las mejores, de mas a menos
+function suggest({ decks, owned, shop = [], crafts = [], cost = () => 1, picked = [], age = () => 0, pinned = null, leader = null, max = 3 }) {
   const visible = shop.filter(Boolean), can = new Set(crafts);
-  const total = [...owned.entries()].reduce((n, [id, k]) => n + k * cost(id), 0);
+  // Una copia suelta de hace muchas rondas pesa la mitad: seguramente la has vendido
+  const sure = id => ((owned.get(id) || 0) < 3 && age(id) >= OLD ? 0.5 : 1);
+  const total = [...owned.entries()].reduce((n, [id, k]) => n + k * cost(id) * sure(id), 0);
   return decks.map(d => {
     let have = 0, all = 0, used = 0;
     const units = d.units.map(u => {
       const need = copies(u.stars), got = Math.min(need, owned.get(u.id) || 0);
       const w = u.core ? 2 : 1;
       // Tener ya una copia vale mas que la tercera: la ficha se puede jugar
-      have += w * (got ? 0.5 + 0.5 * got / need : 0);
+      have += w * (got ? 0.5 + 0.5 * got / need : 0) * sure(u.id);
       all += w;
-      used += got * cost(u.id);
+      used += got * cost(u.id) * sure(u.id);
       return { ...u, need, got };
     });
     const wanted = new Set(units.filter(u => u.got < u.need).map(u => u.id));
@@ -40,9 +54,25 @@ function suggest({ decks, owned, shop = [], crafts = [], cost = () => 1, max = 3
     // Parte de lo que llevas invertido que aprovecha la composicion
     const reuse = total ? used / total : 0;
     const make = [...new Set(d.units.flatMap(u => u.items))].filter(i => can.has(i));
-    const score = FIT * (fit + reuse * 0.5) + STRENGTH * (4.6 - d.avg) + SHOP * buy.length + ITEM * Math.min(MAX_ITEMS, make.length);
-    return { id: d.id, name: d.name, tier: d.tier, avg: d.avg, top4: d.top4, traits: d.traits, units, buy, make, fit, score };
-  }).sort((a, b) => b.score - a.score).slice(0, max);
+    const help = picked.reduce((n, a) => n + augmentFit(a, d), 0);
+    const lacks = (d.needs || []).filter(n => n.type === 'augment' && !picked.some(a => a.id === n.id));
+    const score = (FIT + Math.min(FIT_MAX, total / GOLD)) * (fit + reuse * REUSE) + STRENGTH * (4.6 - (d.pro?.strength ?? d.avg)) + SHOP * buy.length + ITEM * Math.min(MAX_ITEMS, make.length) + AUGMENT * help - NEEDS * lacks.length + (d.id === leader ? STAY : 0);
+    return { id: d.id, name: d.name, tier: d.tier, avg: d.avg, top4: d.top4, traits: d.traits, roll: d.roll, level: d.level, reroll: d.reroll, needs: d.needs || [], units, buy, make, fit, score };
+  }).sort((a, b) => (b.id === pinned) - (a.id === pinned) || b.score - a.score).slice(0, max);
 }
 
-module.exports = { suggest, craftable, closest };
+// Que marcar en cada carta de la tienda: la composicion a la que sirve (0-2), copias que llevas y si completa estrella
+function cardMarks(shop, owned, comps) {
+  return shop.map((id, i) => {
+    if (!id) return null;
+    const comp = comps.findIndex(c => c.buy.includes(id));
+    // La misma carta dos veces en la tienda: la segunda cuenta con la primera
+    const got = (owned.get(id) || 0) + shop.slice(0, i).filter(o => o === id).length;
+    const up = got % 3 === 2 && got < 9 ? (got === 8 ? 3 : 2) : 0;
+    if (comp < 0 && !(up && got < 3)) return null;
+    const need = comp < 0 ? 3 : comps[comp].units.find(u => u.id === id).need;
+    return { comp: comp < 0 ? null : comp, got, need, up };
+  });
+}
+
+module.exports = { suggest, cardMarks, augmentFit, craftable, closest };

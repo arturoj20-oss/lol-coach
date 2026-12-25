@@ -5,21 +5,22 @@ function side() {
   const s = live || {};
   const status = s.error ? ['bad', s.error] : !s.ready ? ['', 'Preparando el lector de la tienda...']
     : !s.playing ? ['', 'Abre una partida de TFT: el coach sale solo encima del juego.']
-    : !s.located ? ['warn', 'Partida abierta. Buscando tu tienda...'] : ['ok', 'Leyendo tu tienda en directo.'];
+    : !s.located ? ['warn', 'Partida abierta. Buscando tu tienda...'] : ['ok', s.hud ? `Leyendo tu partida: ronda ${s.hud.stage || '-'}, nivel ${s.hud.level}, ${s.hud.gold} de oro.` : 'Leyendo tu tienda en directo.'];
   $('#side').innerHTML = `<h1 class="logo">TFT Coach</h1>
     <section class="panel"><h2>Coach en directo</h2><p class="status ${status[0]}"><i></i><span>${esc(status[1])}</span></p>
       <label class="check"><input type="checkbox" id="ovOn" ${showOverlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
-      <button type="button" class="btn small" data-do="test">Ver el overlay 20 s para colocarlo</button></section>
+      <button type="button" class="btn small" data-do="test">Ver el overlay 20 s para colocarlo</button><p class="muted tiny keys"><b>Alt+C</b> amplía o reduce el panel<br><b>Alt+V</b> lo oculta o lo muestra</p></section>
     <section class="panel"><h2>Tus fichas</h2><div class="units">${s.owned?.length ? s.owned.map(o => unit(o.id, { act: 'remove', badge: o.n > 1 ? o.n : '' })).join('') : '<span class="muted">Se rellenan solas al comprar en la tienda. También puedes pulsar campeones en las composiciones.</span>'}</div>
       ${s.owned?.length ? `<button type="button" class="btn small" data-act="reset">Vaciar</button><h2>Encajan mejor</h2>${s.comps.map(c => `<p class="fit">${tierTag(c.tier)} ${esc(c.name)} <span class="muted">${c.units.filter(u => u.got).length}/${c.units.length}</span></p>`).join('')}` : ''}</section>
     <section class="panel muted tiny"><p>Solo mira tu pantalla: no lee la memoria del juego ni compra por ti. Riot no permite que una app dé sugerencias según tu partida, así que usarlo es bajo tu responsabilidad.</p></section>`;
 }
 
 const TABS = {
-  comps: { title: 'Composiciones', hint: 'Buscar campeón, rasgo o composición', src: 'OP.GG, Platino o más, últimos 3 días' },
+  comps: { title: 'Composiciones', hint: 'Buscar campeón, rasgo o composición', src: 'OP.GG, Platino o más, últimos 3 días. Guías y columna Challenger: jugadores de Challenger, en OP.GG' },
   augments: { title: 'Aumentos', hint: 'Buscar aumento', src: 'Tier de OP.GG' },
   items: { title: 'Objetos', hint: 'Buscar objeto o campeón', src: 'Tier según su puesto medio en OP.GG, comparado con los de su tipo' },
   champs: { title: 'Campeones', hint: 'Buscar campeón', src: 'Tier según su puesto medio en OP.GG, comparado con los de su coste' },
+  traits: { title: 'Rasgos', hint: 'Buscar rasgo', src: 'Tier según el puesto medio en OP.GG de quien termina con ese número de fichas' },
   history: { title: 'Historial', hint: 'Buscar campeón', src: '' },
 };
 const CATS = { core: 'Normales', artifact: 'Artefactos', radiant: 'Radiantes', emblem: 'Emblemas' };
@@ -52,6 +53,11 @@ const RENDER = {
     return [1, 2, 3, 4, 5].map(c => [c, list.filter(x => x.cost === c)]).filter(([, l]) => l.length)
       .map(([c, l]) => `<h2 class="cost">Coste ${c}</h2>${tierRows(l, x => `<div class="cell chp">${unit(x.id, { act: 'add', tip: `${Data.name(x.id)}: top 4 ${pct(x.top4)}. Clic para añadirlo a tus fichas` })}<span>${esc(Data.name(x.id))}</span><b>${dec(x.avg)}</b></div>`)}`).join('') || note('Ningún campeón coincide.');
   },
+  traits(q) {
+    const list = Data.traitTiers.filter(x => x.tier && Data.traits[x.id] && (!q || norm(Data.traits[x.id].name).includes(q))).sort((x, y) => x.avg - y.avg);
+    return (list.length ? tierRows(list, x => `<div class="cell trt s${x.style}" title="${esc(`${Data.traits[x.id].name} con ${x.count}: top 4 ${pct(x.top4)}`)}"><img class="trait-ico" src="${esc(Data.traits[x.id].icon)}" alt=""><em>${x.count}</em><span>${esc(Data.traits[x.id].name)}</span><b>${dec(x.avg)}</b></div>`) : note('Ningún rasgo coincide.'))
+      + '<p class="muted tiny">Los números altos salen mejor porque solo los completa quien ya va bien. Los que tienen muy pocas partidas no aparecen.</p>';
+  },
   history(q) {
     const list = history.games.filter(g => !q || norm(g.board.map(b => Data.name(b.id)).join(' ')).includes(q));
     if (!history.games.length) return note('Aún no hay partidas. Se guardan solas al terminar, con la app abierta.');
@@ -66,9 +72,10 @@ const RENDER = {
 };
 
 const deck = d => `<article class="deck">
-      <div class="deck-head">${tierTag(d.tier)}<div><strong>${esc(d.name)}</strong><div class="muted tiny">${d.traits.slice(0, 5).map(t => `${t.n} ${esc(Data.traits[t.id]?.name || t.id)}`).join(' · ')}</div></div>
-        <dl><div><dt>Puesto medio</dt><dd>${dec(d.avg)}</dd></div><div><dt>Top 4</dt><dd>${pct(d.top4)}</dd></div><div><dt>Victorias</dt><dd>${pct(d.win)}</dd></div></dl></div>
+      <div class="deck-head">${tierTag(d.tier)}<div><strong>${esc(d.name)}</strong><div class="muted tiny">${d.roll ? `${d.reroll ? 'Renovando' : 'Subiendo'} a nivel ${d.roll}${d.needs.length ? ` · Necesita ${esc(d.needs.map(n => n.name).join(', '))}` : ''} · ` : ''}${d.traits.slice(0, 5).map(t => `${t.n} ${esc(Data.traits[t.id]?.name || t.id)}`).join(' · ')}</div></div>
+        <dl><div><dt>Puesto medio</dt><dd>${dec(d.avg)}</dd></div><div><dt>Top 4</dt><dd>${pct(d.top4)}</dd></div><div><dt>Victorias</dt><dd>${pct(d.win)}</dd></div>${d.pro ? `<div title="Top 4 de ${d.pro.n} tableros terminados de Challenger"><dt>Top 4 Challenger</dt><dd>${pct(d.pro.top4)}</dd></div>` : ''}</dl></div>
       <div class="deck-units">${[...d.units].sort((a, b) => Data.cost(a.id) - Data.cost(b.id)).map(u => `<div>${unit(u.id, { act: 'add', badge: stars(u.stars), tip: `${Data.name(u.id)}. Clic para añadirlo a tus fichas` })}<div class="items">${u.items.map(item).join('')}</div></div>`).join('')}</div>
+      ${d.guide ? `<details class="guide"><summary>Cómo se juega y por qué</summary>${[['En resumen', 'key'], ['Fase 2', 'early'], ['Fases 3 y 4', 'mid'], ['Desde la 5', 'late']].filter(([, k]) => d.guide[k]).map(([t, k]) => `<p><b>${t}.</b> ${esc(d.guide[k])}</p>`).join('')}${d.guide.augments.length ? `<p><b>Aumentos, por este orden:</b> ${esc(d.guide.augments.join(', '))}.</p>` : ''}</details>` : ''}
     </article>`;
 
 // Markdown sencillo de Claude: titulos, listas y negritas
@@ -83,7 +90,7 @@ function view() {
   $('#title').textContent = t.title;
   $('#q').placeholder = t.hint;
   $('#src').textContent = t.src;
-  const empty = tab !== 'history' && !Data[{ comps: 'decks', augments: 'augments', items: 'itemTiers', champs: 'champTiers' }[tab]].length;
+  const empty = tab !== 'history' && !Data[{ comps: 'decks', augments: 'augments', items: 'itemTiers', champs: 'champTiers', traits: 'traitTiers' }[tab]].length;
   $('#view').innerHTML = empty ? (Data.error ? `<p class="note">${esc(Data.error)} <button type="button" class="btn small" data-do="reload">Reintentar</button></p>` : note(Data.version ? 'OP.GG no ha dado estos datos. Se vuelve a intentar cada 3 horas.' : 'Cargando...'))
     : RENDER[tab](q) || note('No hay resultados.');
 }

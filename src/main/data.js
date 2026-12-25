@@ -47,7 +47,7 @@ class TftData {
     this.champions = new Map(set.champion.map(c => [c.id, { id: c.id, name: c.name, cost: c.cost, icon: img('champion', c.image.icon || c.image.full), splash: img('champion', c.image.full) }]));
     this.items = new Map(set.item.map(i => [i.id, { id: i.id, name: i.name, icon: img('item', i.image.full) }]));
     this.augments = new Map((set.augments || []).map(a => [a.id, { id: a.id, name: a.name, desc: a.description, icon: img('augment', a.image.full) }]));
-    this.traits = new Map(set.trait.map(t => [t.id, { id: t.id, name: t.name }]));
+    this.traits = new Map(set.trait.map(t => [t.id, { id: t.id, name: t.name, icon: img('trait', t.image.full) }]));
   }
 
   saved(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }
@@ -65,6 +65,8 @@ class TftData {
   // Imagenes para reconocer la tienda y los aumentos, guardadas en disco por version: [{ id, file }]
   splashes() { return this.images('splash', [...this.champions.values()].filter(c => c.cost <= 5).map(c => ({ id: c.id, url: c.splash }))); }
   augmentIcons() { return this.images('augment', [...this.augments.values()].map(a => ({ id: a.id, url: a.icon }))); }
+
+  itemIcons() { return this.images('item', [...this.items.values()].map(i => ({ id: i.id, url: i.icon }))); }
 
   async images(kind, queue) {
     const dir = path.join(this.dir, `${kind}-${this.version}`);

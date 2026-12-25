@@ -5,7 +5,7 @@ const dec = (v, n = 2) => Number(v).toFixed(n).replace('.', ',');
 const pct = v => (v == null ? '–' : `${Math.round(v * 100)} %`);
 
 const Data = {
-  champions: {}, items: {}, traits: {}, decks: [], augments: [], itemTiers: [], champTiers: [],
+  champions: {}, items: {}, traits: {}, decks: [], augments: [], itemTiers: [], champTiers: [], traitTiers: [],
   set(d) {
     Object.assign(this, d);
     this.aug = new Map(this.augments.map(a => [a.id, a]));

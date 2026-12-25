@@ -4,18 +4,24 @@ Coach en directo para Teamfight Tactics. App independiente de LoL Coach (rama `m
 ## Decisiones del usuario
 - 25/12/2026: quiere sugerencias de composiciones **en directo según sus fichas y su tienda**, sabiendo que las [normas de TFT](https://developer.riotgames.com/docs/tft) no lo permiten («an app cannot make suggestions based on the player's current game state»). La app lo avisa.
 - Límites: solo se mira la imagen de la pantalla. Sin leer la memoria del juego, sin pulsar ni comprar, sin ocultarse, sin mirar a los rivales y sin clave de Riot.
+- 25/12/2026: no parar a esperar sus decisiones. Le interesa **por qué** juegan así los profesionales (qué deciden cada ronda), no solo qué composición. El overlay, cómodo y usable.
 - No publicar ni crear instalador hasta que lo pida.
 
 ## Cómo funciona (`src/main`)
-- `live.js`: cada 0,7 s, con TFT en primer plano (`game.js`), captura la pantalla a 1280 px y la manda a `vision-worker.js`.
-- `vision.js`: compara trozos de la pantalla con las ilustraciones de Data Dragon. `locate` busca una vez las cinco cartas (unos 4 s, en otro hilo) y guarda la geometría en `layout.json`; `read` lee los cinco huecos (unos 25 ms).
+- `live.js`: cada 0,5 s, con TFT en primer plano (`game.js`), captura la pantalla a 1280 px y la manda a `vision-worker.js`.
+- `vision.js`: compara trozos de la pantalla con las ilustraciones de Data Dragon. `locate` busca una vez las cinco cartas (unos 4 s, en otro hilo; antes prueba los dos sitios habituales, `KNOWN`) y guarda la geometría en `layout.json`; `read` lee los cinco huecos (unos 25 ms).
 - `tracker.js`: una carta que desaparece con el resto igual es una compra; si vuelve, estaba tapada. Ventas, carrusel y orbes se corrigen pulsando en el overlay. Se vacía al terminar la partida (cambia `TFTEoGStats.json`) o con «Nueva partida».
 - `vision.js` (`AugmentReader`): una de cada tres lecturas busca los tres aumentos que se ofrecen por su icono (unos 0,1 s). Los que comparten dibujo (diadema y corona, algunos con «+») salen juntos como «uno u otro».
-- `advisor.js`: puntúa las composiciones por fichas que tienes, fuerza (puesto medio), cartas útiles en la tienda y objetos que puedes fabricar. Los componentes se marcan a mano en el overlay.
+- `advisor.js`: puntúa las composiciones por fichas que tienes, fuerza (puesto medio), cartas útiles en la tienda y objetos que puedes fabricar. Tus fichas pesan más cuanto más oro llevas invertido. Los componentes se leen solos.
 - `tiers.js`: tier lists de las páginas públicas de OP.GG (3 h de caché; si fallan, la última guardada). Aumentos: tier de OP.GG, sin porcentajes (norma de Riot). Objetos y campeones: tier propio por puesto medio, dentro de su tipo o su coste.
 - `history.js`: guarda cada partida al terminar desde `TFTEoGStats.json` (el juego solo conserva la última). Tu jugador es el que más sale en los registros del juego. No se guardan nombres ni identificadores de nadie.
 - `review.js` + `localclaude.js`: análisis de una partida terminada con el Claude Code del equipo, solo al pulsar el botón.
 - `data.js`: campeones, objetos y rasgos (Data Dragon, es_ES) y composiciones (OP.GG, `tft_list_meta_decks`).
+
+- `hud.js`: nivel, experiencia, oro, racha, tu vida, ronda y objetos sin equipar. No depende del idioma del juego. De la lista de jugadores solo lee la cifra grande, que es la tuya.
+- Overlay: panel pequeño abajo a la derecha (hueco libre del juego) y marcas encima de las cartas de la tienda y de los aumentos, que dejan pasar los clics. Alt+C amplía, Alt+V oculta. Se puede fijar una composición.
+- Lo aprendido de Challenger está en `%APPDATA%\TFT Coach\pro`: tableros finales y guías se renuevan solos cada pocos días, despacio y nunca en partida. `decisions.json` (decisiones por ronda sacadas de vídeos de YouTube con el mismo lector) se rehace a mano con `tools`. Sin nombres de jugadores. **Nada de esto va al repositorio.**
+- El consejo sale de reglas (racha, vida, nivel, composición) y cede ante lo que hizo una mayoría clara en rondas parecidas.
 
 ## Estado
 - 25/12/2026, v0.1.0: probado con pantallas simuladas (18 de 18 tiendas localizadas, 875 de 875 cartas bien) y la app completa con una partida falsa. **Falta probarlo en una partida real**: no se sabe si la tienda del juego usa las mismas ilustraciones ni el título exacto de la ventana. Si no la encuentra, guarda hasta 5 capturas en `%APPDATA%\TFT Coach\capturas` para ajustarlo.
@@ -23,8 +29,13 @@ Coach en directo para Teamfight Tactics. App independiente de LoL Coach (rama `m
 
 - 25/12/2026, v0.2.0: tier lists, aumentos en directo, componentes, historial y análisis con Claude. Aumentos en pantallas simuladas: 47 de 48 localizadas y sus 141 iconos bien, sin falsos en fondos. **El tamaño y el fondo reales de las cartas de aumento están sin confirmar.**
 
+- 25/12/2026, v0.3.0: marcador, consejo de oro con su motivo, rasgos, base de Challenger (unos 5.300 tableros, 40 guías y las decisiones de 22 partidas grabadas) y overlay nuevo. Probado con partidas grabadas completas, en inglés y coreano, pasadas por la app real.
+- Medido con cada partida apartada de la base: el consejo coincide con lo que hizo la élite en el 57 % de las compras de experiencia, el 66 % de las renovaciones y el 72 % de los ahorros (69 % en total; decir siempre «ahorra» acertaría el 74 %, pero ninguna de las otras dos). La primera composición sugerida es la que acabaron jugando en 3 de 16 partidas en 3-2, 6 de 17 en 4-2 y 13 de 16 en 5-1.
+
 ## Pendiente
-- Nivel y oro: hay que leer números de la pantalla y hacen falta capturas de una partida real.
-- Tier list de rasgos. Que los aumentos cambien la composición sugerida. Icono propio.
+- **Probarlo en una partida real**: título de la ventana y capturas del juego en español.
+- Acertar antes la composición: en la fase 3 aún falla mucho.
+- Más partidas en `decisions.json` y rehacerlo en cada parche.
+- El banco no se ve: las fichas vendidas hay que quitarlas a mano.
 
 Probar: `npm start`. Lógica: `npm test`.

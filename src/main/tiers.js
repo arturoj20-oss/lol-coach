@@ -1,4 +1,4 @@
-// Tier lists del parche, de las paginas publicas de OP.GG (los datos van dentro de la pagina):
+// Tier lists y datos del parche, de las paginas publicas de OP.GG (los datos van dentro de la pagina):
 //   aumentos: tier de OP.GG (sin porcentajes)   objetos y campeones: tier propio segun el puesto medio
 const fs = require('fs');
 const path = require('path');
@@ -60,6 +60,22 @@ const PARSE = {
       users: (by.get(m.key).champions || []).slice(0, 4).map(c => c.key),
     })), r => r.category);
   },
+  synergy(text) {
+    const by = new Map();
+    // Cada rasgo con cada numero de fichas; si se repite, el que tiene mas partidas
+    for (const m of text.matchAll(/"traitId":"(\w+)","count":(\d+),"style":(\d+)[^{}]*?("totalCount":[^{}]*)\}/g)) {
+      if (/UniqueTrait|IndieTrait/.test(m[1])) continue;
+      const row = { id: m[1], count: Number(m[2]), style: Number(m[3]), tier: '', ...stats(JSON.parse(`{${m[4]}}`)) };
+      const key = `${row.id}:${row.count}`;
+      if (!(by.get(key)?.games > row.games)) by.set(key, row);
+    }
+    return rank([...by.values()], () => 0);
+  },
+  // Como se juega cada composicion: nivel en el que se busca, nivel final, dificultad y lo que necesita
+  comps(text) {
+    return [...text.matchAll(/"id":"([0-9a-f]{32})","labDeckId"[\s\S]*?"strategyLevel":(\d+),"level":(\d+),"isReroll":(true|false),"difficulty":(\d),"requirementBadges":(\[\]|\[\{[\s\S]*?\}\]),"units"/g)]
+      .map(m => ({ id: m[1], roll: Number(m[2]), level: Number(m[3]), reroll: m[4] === 'true', difficulty: Number(m[5]), needs: JSON.parse(m[6]).map(n => ({ type: n.type, id: n.key, name: n.name })) }));
+  },
   champion(text) {
     const all = arrays(text, 'champions');
     const meta = all.find(a => a[0].name && a[0].cost && a.length > 50), rows = all.find(a => a[0].avgPlacement != null && a.length > 50);
@@ -68,15 +84,35 @@ const PARSE = {
   },
 };
 
+const plain = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+// Campeones y rasgos que nombra cada aumento: [{ id, name }] -> lista de ids
+function mentions(text, names) {
+  const t = ` ${plain(text).replace(/[^a-z0-9/'&]+/g, ' ')} `;
+  return names.filter(n => n.name.length > 1 && t.includes(` ${plain(n.name).replace(/[^a-z0-9/'&]+/g, ' ').trim()} `)).map(n => n.id);
+}
+
 class Tiers {
   constructor(dir) {
     this.dir = path.join(dir, 'cache', 'tft');
     fs.mkdirSync(this.dir, { recursive: true });
-    Object.assign(this, { augments: [], items: [], champions: [] });
+    Object.assign(this, { augments: [], items: [], champions: [], traits: [], comps: [] });
   }
 
   async load() {
-    [this.augments, this.items, this.champions] = await Promise.all([this.page('augments'), this.page('item'), this.page('champion')]);
+    [this.augments, this.items, this.champions, this.traits, this.comps] = await Promise.all(['augments', 'item', 'champion', 'synergy', 'comps'].map(p => this.page(p)));
+  }
+
+  // Une lo descargado con los datos del juego: nivel de cada composicion y rasgos o campeones de cada aumento
+  link(data) {
+    const extra = new Map(this.comps.map(c => [c.id, c]));
+    for (const d of data.decks) { const x = extra.get(d.id); if (x) Object.assign(d, { roll: x.roll, level: x.level, reroll: x.reroll, difficulty: x.difficulty, needs: x.needs }); }
+    const champs = [...data.champions.values()], traits = [...data.traits.values()].filter(t => !/UniqueTrait|IndieTrait/.test(t.id));
+    for (const a of this.augments) {
+      const text = `${a.name}. ${a.desc} ${data.augments.get(a.id)?.desc || ''}`;
+      a.units = mentions(text, champs);
+      a.traits = mentions(text, traits);
+    }
   }
 
   // Si OP.GG falla o cambia la pagina, valen los ultimos datos guardados
@@ -99,4 +135,4 @@ class Tiers {
   }
 }
 
-module.exports = { Tiers, rank };
+module.exports = { Tiers, rank, mentions, arrays, content };

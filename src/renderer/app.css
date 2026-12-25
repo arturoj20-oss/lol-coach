@@ -43,26 +43,9 @@ body.app { display: grid; grid-template-columns: 290px minmax(0, 1fr); height: 1
 .deck-units .unit { width: 50px; height: 50px; }
 .items { display: flex; justify-content: center; gap: 1px; width: 56px; min-height: 18px; margin-top: 3px; }
 
-/* Overlay */
-body.ov { height: 100vh; margin: 0; background: transparent; font-size: 13px; }
-.ov header { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; border-radius: 8px 8px 0 0; background: rgba(17, 20, 25, .96); color: var(--text-gold); font-weight: 700; -webkit-app-region: drag; }
-.ov header button { padding: 3px 8px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface-2); color: var(--text); font: inherit; font-weight: 400; cursor: pointer; -webkit-app-region: no-drag; }
-#ov { max-height: calc(100vh - 38px); padding: 2px 10px 10px; border-radius: 0 0 8px 8px; background: rgba(21, 24, 30, .9); overflow: hidden; }
-#ov .note { padding: 8px 0 0; }
-#ov h3 { margin: 9px 0 5px; font: 700 12.5px/1.2 var(--font-body); color: var(--text-hi); }
-#ov h3 small { font-weight: 400; color: var(--text-muted); }
-#ov .units { gap: 4px; }
-#ov .unit { width: 34px; height: 34px; }
-#ov .unit.dim, #ov .unit.miss { opacity: .45; }
-#ov .unit.empty { border-color: var(--border); }
-#ov .unit.want { outline: 2px solid var(--w); outline-offset: 1px; }
-.w0 { --w: var(--accent-2); } .w1 { --w: var(--accent); } .w2 { --w: #B9A4F5; }
-.comp { padding: 6px 8px; margin-bottom: 5px; border-left: 3px solid var(--w); border-radius: 5px; background: rgba(37, 42, 51, .85); cursor: pointer; }
 .comp-head { display: flex; align-items: center; gap: 7px; }
 .comp-head strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-hi); }
-.comp.big .units { margin: 7px 0 5px; }
-.carry { display: inline-flex; align-items: center; gap: 2px; margin-right: 8px; }
-#ov .carry .unit { width: 22px; height: 22px; border-width: 1px; }
+.w0 { --w: var(--accent-2); } .w1 { --w: var(--accent); } .w2 { --w: #B9A4F5; }
 
 /* Pestañas y tier lists */
 .t-C, .t-D { background: #7A5560; }
@@ -102,23 +85,17 @@ body.ov { height: 100vh; margin: 0; background: transparent; font-size: 13px; }
 .review .li { padding-left: 14px; position: relative; }
 .review .li::before { content: '•'; position: absolute; left: 2px; }
 
-/* Overlay: pestañas, aumentos y objetos */
-#tabs { display: flex; background: rgba(17, 20, 25, .96); }
-#tabs button { flex: 1; padding: 6px; border: 0; border-bottom: 2px solid var(--border); background: none; color: var(--text-muted); font: 600 13px/1.2 var(--font-body); cursor: pointer; }
-#tabs button.on { color: var(--text-hi); border-color: var(--accent); }
-body.ov #ov { max-height: calc(100vh - 70px); overflow-y: auto; }
-#ov .seg { display: flex; margin: 8px 0; }
-#ov .seg button { flex: 1; padding: 4px; }
-#ov .aug { display: flex; align-items: center; gap: 7px; padding: 3px 0; }
-#ov .aug span:last-child { min-width: 0; color: var(--text-hi); }
-#ov .aug small { display: block; color: var(--text-muted); }
-#ov .aug.mine { padding-left: 6px; border-left: 3px solid var(--w); }
-#ov .aug .item { width: 26px; height: 26px; }
-#ov .aug-ico { width: 24px; height: 24px; }
-.offer-card { padding: 4px 8px; margin-bottom: 4px; border: 1px solid var(--border); border-radius: 6px; background: rgba(37, 42, 51, .85); }
-.offer-card.best { border-color: var(--accent); }
-.offer-card > small { color: var(--text-muted); }
 .part { position: relative; width: 36px; height: 36px; padding: 0; border: 2px solid var(--border-strong); border-radius: 6px; background: none; opacity: .6; cursor: pointer; }
 .part.have { opacity: 1; border-color: var(--accent); }
 .part .item { width: 100%; height: 100%; }
 .part b { position: absolute; right: 0; bottom: 0; padding: 0 4px; font-size: 11px; line-height: 14px; color: #FFF; background: rgba(0, 0, 0, .8); border-radius: 4px 0 0 0; }
+
+.cell.trt { border-left: 3px solid var(--r); }
+.trt em { font-style: normal; font-weight: 700; color: var(--text-hi); }
+.s2 { --r: #B0764A; } .s3 { --r: #A9B6C2; } .s4, .s5 { --r: #E3B54F; } .s6 { --r: #C7A6F5; }
+.trait-ico { width: 20px; height: 20px; }
+.guide { margin-top: 12px; }
+.guide summary { width: fit-content; color: var(--text); font-weight: 600; cursor: pointer; }
+.guide summary:hover { color: var(--text-hi); }
+.guide p { max-width: 80ch; margin: 7px 0 0; }
+.panel .keys { margin-top: 10px; }

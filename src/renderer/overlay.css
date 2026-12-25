@@ -1,0 +1,63 @@
+/* Overlay. Medidas para una pantalla de 720 de alto: el panel se amplía con la del juego (zoom) */
+body.ov, body.marks { margin: 0; background: transparent; overflow: hidden; user-select: none; }
+body.ov { font-size: 10.5px; line-height: 1.35; }
+#panel { width: 232px; box-sizing: border-box; border: 1px solid #3B4B52; border-radius: 6px; background: rgba(13, 20, 24, .93); overflow: hidden; }
+#panel header { display: flex; align-items: flex-start; gap: 2px; padding: 4px 4px 0 8px; -webkit-app-region: drag; }
+#panel header i, #panel footer i { flex: 1; }
+#panel button { font-family: inherit; -webkit-app-region: no-drag; }
+#panel header button { width: 20px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-muted); font-size: 11px; line-height: 18px; cursor: pointer; }
+#panel header button:hover { background: var(--surface-3); color: var(--text-hi); }
+.act { flex: 1; min-width: 0; font: 700 12px/1.25 var(--font-body); color: var(--text-muted); }
+.act.a-level { color: #7CC3F2; } .act.a-roll { color: #F0BC55; } .act.a-save { color: var(--text-hi); }
+#panel .body { max-height: 420px; padding: 3px 8px 7px; overflow-y: auto; }
+#panel .body::-webkit-scrollbar { width: 5px; }
+#panel p { margin: 0; }
+#panel .why { margin-top: 2px; color: #B4BFC3; }
+#panel .elite { margin-top: 2px; color: #8FD0C0; }
+#panel .needs { margin-top: 2px; color: #E3B54F; }
+#panel h3 { margin: 8px 0 4px; font: 700 11px/1.2 var(--font-body); color: var(--text-hi); }
+#panel h3 small, #panel .aug small { font-weight: 400; font-size: 9.5px; color: var(--text-muted); }
+#panel nav { display: flex; padding: 3px 8px 0; }
+#panel nav button { flex: 1; padding: 3px 0; border: 0; border-bottom: 2px solid var(--border); background: none; color: var(--text-muted); font-size: 10.5px; font-weight: 600; cursor: pointer; }
+#panel nav button.on { color: var(--text-hi); border-color: #6FB7E8; }
+#panel .tier { min-width: 18px; padding: 0 3px; border-radius: 3px; font-size: 9.5px; line-height: 14px; }
+
+#panel .comp { margin: 5px 0 0; padding: 4px 0 0 7px; border-left: 2px solid var(--w); border-radius: 0; background: none; cursor: default; }
+#panel .comp-head { gap: 5px; }
+#panel .comp-head strong { font-size: 11px; }
+.pin { padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: 4px; background: none; color: var(--text); font-size: 9.5px; line-height: 13px; cursor: pointer; }
+.pin.on { border-color: var(--w); background: var(--w); color: #11161A; }
+#panel .units { gap: 3px; margin: 4px 0 0; }
+#panel .unit { width: 26px; height: 26px; border-width: 1.5px; border-radius: 4px; }
+#panel .unit.miss { opacity: .6; }
+#panel .unit b { font-size: 8px; line-height: 10px; padding: 0 2px; }
+#panel .carry { display: flex; gap: 3px; margin: 4px 0 0; }
+#panel .carry .unit { width: 18px; height: 18px; border-width: 1px; }
+#panel .item { width: 18px; height: 18px; }
+.alts { display: flex; gap: 4px; margin-top: 6px; }
+.alt { flex: 1; min-width: 0; padding: 2px 5px; border: 0; border-left: 2px solid var(--w); background: var(--surface-2); color: var(--text); font-size: 10px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.alt:hover, .pin:hover { color: var(--text-hi); }
+#panel .seg { display: flex; margin: 5px 0; }
+#panel .seg button { flex: 1; padding: 2px; font-size: 10px; }
+#panel .aug { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+#panel .aug span:last-child { min-width: 0; color: var(--text-hi); }
+#panel .aug small { display: block; }
+#panel .aug.mine { padding-left: 5px; border-left: 2px solid var(--w); }
+#panel .aug-ico { width: 18px; height: 18px; }
+#panel .pickable { cursor: pointer; }
+#panel .picked span { font-weight: 700; }
+#panel .part { width: 25px; height: 25px; border-width: 1.5px; }
+#panel .part .item, #panel .part .aug-ico { width: 100%; height: 100%; }
+#panel .part b { font-size: 9px; line-height: 11px; padding: 0 3px; }
+#panel footer { display: flex; gap: 4px; margin-top: 9px; }
+#panel footer button { padding: 2px 7px; border: 1px solid var(--border-strong); border-radius: 4px; background: none; color: var(--text); font-size: 10px; cursor: pointer; }
+
+/* Marcas sobre las cartas del juego */
+.w0 { --w: #4FD1B5; } .w1 { --w: #E9B44C; } .w2 { --w: #B9A4F5; } .wx { --w: #C9D3D6; }
+.mark { position: absolute; box-sizing: border-box; border: 2px solid var(--w); border-radius: 3px; }
+.mark.up { border-width: 3px; box-shadow: 0 0 10px var(--w); }
+.mark b { position: absolute; right: -2px; top: -2px; padding: 0 .45em; border-radius: 0 3px 0 4px; background: var(--w); color: #0E1518; line-height: 1.5; font-family: var(--font-body); }
+.amark { position: absolute; transform: translate(-50%, -100%); padding: .3em .55em; border-radius: 5px; background: rgba(13, 20, 24, .93); color: var(--text-hi); text-align: center; white-space: nowrap; }
+.amark.best { box-shadow: 0 0 0 2px #E9B44C; }
+.amark .tier { display: inline-block; font-size: 1.15em; line-height: 1.4; min-width: 1.8em; }
+.amark span + span:not(.tier) { display: block; margin-top: .15em; }

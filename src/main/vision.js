@@ -6,6 +6,9 @@ const PATCH = { x: 0.3, y: 0.12, w: 0.4, h: 0.42 };
 const ASPECT = 152 / 256;
 const MIN_SCORE = 0.72;     // parecido minimo (correlacion, 1 = igual)
 const MIN_MARGIN = 0.08;    // y ventaja sobre el segundo campeon distinto
+const USUAL = { x: 0.33585, y: 0.50385, pitch: 0.10527, w: 0.0945 };   // medido en partidas reales
+// Los dos sitios donde el juego pone la tienda en 16:9. Puede pasar de uno a otro en la misma partida
+const KNOWN = [USUAL, { ...USUAL, x: 0.3014 }];
 const SEARCH_W = 640;       // ancho al que se busca la tienda
 
 // Medias por celda de un rectangulo: [B, G, R] por celda, normalizadas (media 0, norma 1) para que no
@@ -29,14 +32,14 @@ function describe(img, x, y, w, h, cols = COLS, rows = ROWS) {
   return normalize(out);
 }
 
-function normalize(v) {
+function normalize(v, flat = 5) {
   let m = 0;
   for (const x of v) m += x;
   m /= v.length;
   let s = 0;
   for (let i = 0; i < v.length; i++) { v[i] -= m; s += v[i] * v[i]; }
   s = Math.sqrt(s);
-  if (s / Math.sqrt(v.length) < 5) return null;
+  if (s / Math.sqrt(v.length) <= flat) return null;
   for (let i = 0; i < v.length; i++) v[i] /= s;
   return v;
 }
@@ -60,23 +63,38 @@ function shrink(img, w) {
   return { w, h, data };
 }
 
+// La misma descripcion sin color: las cartas que no puedes pagar salen en blanco y negro
+function toGray(v) {
+  const out = new Float32Array(v.length / 3);
+  for (let i = 0; i < out.length; i++) out[i] = v[i * 3] * 0.114 + v[i * 3 + 1] * 0.587 + v[i * 3 + 2] * 0.299;
+  return normalize(out, 0);
+}
+
+// Medidas de una captura de 1280x720 pasadas a esta: escala y desplazamiento lateral, segun donde este la tienda
+const REF = { x: 429.9, y: 644.9, pitch: 134.75 };
+function frame(layout, W) {
+  const u = layout.pitch * W / REF.pitch, x = layout.x * W;
+  return { u, x, y: layout.y * W, off: x - (W / 2 + (REF.x - 640) * u) };
+}
+
 class ShopReader {
   // templates: [{ id, img }] con la ilustracion completa de cada campeon
   constructor(templates) {
     const patch = (img, cols, rows) => describe(img, PATCH.x * img.w, PATCH.y * img.h, PATCH.w * img.w, PATCH.h * img.h, cols, rows);
     this.templates = templates.map(t => ({ id: t.id, fine: patch(t.img), coarse: patch(t.img, 7, 5) })).filter(t => t.fine && t.coarse);
+    for (const t of this.templates) t.gray = toGray(t.fine);
     this.layout = null;   // en fracciones del ancho de la imagen: { x, y, pitch, w } (centro del trozo de la 1.a carta)
   }
 
   // Campeon que mejor encaja con la ilustracion de ancho w centrada en (cx, cy), probando alrededor
-  match(img, cx, cy, w, reach = 2, scales = [0.97, 1, 1.03], sure = true) {
+  match(img, cx, cy, w, reach = 2, scales = [0.97, 1, 1.03], sure = true, gray = false) {
     const pw = w * PATCH.w, ph = w * ASPECT * PATCH.h;
     const best = new Map();
     for (const s of scales) for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
-      const v = describe(img, cx + dx - pw * s / 2, cy + dy - ph * s / 2, pw * s, ph * s);
+      const c = describe(img, cx + dx - pw * s / 2, cy + dy - ph * s / 2, pw * s, ph * s), v = c && gray ? toGray(c) : c;
       if (!v) continue;
       for (const t of this.templates) {
-        const score = dot(v, t.fine);
+        const score = dot(v, gray ? t.gray : t.fine);
         if (score > (best.get(t.id)?.score ?? -1)) best.set(t.id, { id: t.id, score, cx: cx + dx, cy: cy + dy, w: w * s });
       }
     }
@@ -88,6 +106,9 @@ class ShopReader {
   // Busca las cinco cartas en fila y a la misma distancia en la parte baja de la pantalla. Lento (unos
   // segundos): solo hasta encontrarla. Devuelve la geometria o null
   locate(img) {
+    // Lo normal: pantalla 16:9 con la interfaz sin escalar
+    for (const l of KNOWN) { this.layout = l; if (this.read(img).filter(Boolean).length >= 3) return l; }
+    this.layout = null;
     const small = shrink(img, SEARCH_W), k = img.w / SEARCH_W;
     const hits = [];
     for (let w = 44; w <= 130; w *= 1.09) {
@@ -133,7 +154,10 @@ class ShopReader {
   read(img) {
     const l = this.layout;
     if (!l) return null;
-    return [0, 1, 2, 3, 4].map(i => this.match(img, (l.x + i * l.pitch) * img.w, l.y * img.w, l.w * img.w)?.id || null);
+    return [0, 1, 2, 3, 4].map(i => {
+      const at = [img, (l.x + i * l.pitch) * img.w, l.y * img.w, l.w * img.w];
+      return (this.match(...at) || this.match(...at, 2, [0.97, 1, 1.03], true, true))?.id || null;
+    });
   }
 }
 
@@ -141,6 +165,7 @@ class ShopReader {
 const ICON = 12;             // celdas por lado
 const COARSE = 5;            // y en la primera pasada
 const ICON_MIN = 0.82;
+const CHOSEN_MIN = 0.8;
 const TIE = 0.012;
 const TWIN = 0.985;          // iconos casi iguales: no se pueden distinguir y se devuelven juntos
 
@@ -184,6 +209,18 @@ class AugmentReader {
     return top;
   }
 
+  // Aumentos ya elegidos, junto a tu tablero. Solo se buscan los que te han ofrecido (ids): asi no se leen los de un rival
+  chosen(img, layout, ids, off) {
+    const groups = this.groups.filter(g => g.ids.some(id => ids.includes(id)));
+    if (!groups.length) return [];
+    const { u } = frame(layout, img.w), best = new Map();
+    for (const size of [23, 25, 27]) for (let y = 159; y <= 169; y += 1.5) for (let x = 285; x <= 400; x += 1.5) {
+      const s = size * u, v = icon(img, img.w / 2 + (x - 640) * u + off - s / 2, y * u - s / 2, s);
+      if (v) for (const g of groups) { const score = dot(v, g.v); if (score > (best.get(g) ?? CHOSEN_MIN)) best.set(g, score); }
+    }
+    return [...best.keys()].map(g => g.ids.find(id => ids.includes(id)));
+  }
+
   // Tres listas de ids (varias si comparten icono) o null
   read(img) {
     const small = shrink(img, SEARCH_W), k = img.w / SEARCH_W;
@@ -207,14 +244,19 @@ class AugmentReader {
       for (let d = mid.size * 1.1; d < img.w * 0.36; d += mid.size / 14) {
         const a = this.best(img, mid.cx - d, mid.cy, mid.size, true), b = this.best(img, mid.cx + d, mid.cy, mid.size, true);
         const score = Math.min(a?.score ?? 0, b?.score ?? 0);
-        if (score > (pair?.score ?? 0.55)) pair = { score, a, b };
+        if (score > (pair?.score ?? 0.5)) pair = { score, a, b };
       }
       if (!pair) continue;
-      const [a, b] = [pair.a, pair.b].map(p => this.around(img, p, 2, [0.97, 1, 1.03]));
-      if (a.score >= ICON_MIN && b.score >= ICON_MIN) return [a, mid, b].map(p => this.close(img, p));
+      // La carta que tiene el raton encima se ve mas grande
+      const [a, b] = [pair.a, pair.b].map(p => { const m = this.around(img, p, 2, [0.97, 1, 1.03]); return m.score >= ICON_MIN ? m : this.around(img, p, 4, [0.8, 0.87, 1.08, 1.15, 1.22]) || m; });
+      if (a.score >= ICON_MIN && b.score >= ICON_MIN) {
+        // Donde estan, en proporcion al ancho, para poder marcarlos
+        this.at = [a, mid, b].map(p => ({ x: p.cx / img.w, y: mid.cy / img.w, size: mid.size / img.w }));
+        return [a, mid, b].map(p => this.close(img, p));
+      }
     }
     return null;
   }
 }
 
-module.exports = { ShopReader, AugmentReader, shrink };
+module.exports = { ShopReader, AugmentReader, shrink, describe, dot, normalize, frame, REF, KNOWN };
