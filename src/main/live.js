@@ -1,11 +1,11 @@
 // Coach en directo: captura la pantalla mientras juegas, lee la tienda y sugiere composiciones.
-// Solo mira tu tienda: ni lee la memoria del juego, ni pulsa nada, ni mira a los rivales
+// Solo mira tu tienda: ni lee la memoria del juego, ni pulsa nada, ni mira a los rivales. Los componentes de objeto se marcan a mano
 const { EventEmitter } = require('events');
 const { Worker } = require('worker_threads');
 const fs = require('fs');
 const path = require('path');
 const { Tracker } = require('./tracker');
-const { suggest } = require('./advisor');
+const { suggest, craftable } = require('./advisor');
 const { log } = require('./log');
 
 const EVERY = 700;         // ms entre lecturas
@@ -15,9 +15,9 @@ const SHOT_EVERY = 45000;
 
 class LiveCoach extends EventEmitter {
   // capture(ancho) -> Promise<NativeImage|null>; focused(): TFT en primer plano; decode(file) -> { w, h, data }
-  constructor({ data, dir, capture, focused, decode, eogFile }) {
+  constructor({ data, tiers, dir, capture, focused, decode, eogFile }) {
     super();
-    Object.assign(this, { data, dir, capture, focused, decode, eogFile });
+    Object.assign(this, { data, tiers, dir, capture, focused, decode, eogFile });
     this.tracker = new Tracker();
     this.layoutFile = path.join(dir, 'layout.json');
     this.playing = false;
@@ -27,19 +27,19 @@ class LiveCoach extends EventEmitter {
   }
 
   async start() {
-    const files = await this.data.splashes();
-    const templates = files.map(f => ({ id: f.id, img: this.decode(f.file) })).filter(t => t.img.w > 0);
+    const load = files => files.map(f => ({ id: f.id, img: this.decode(f.file) })).filter(t => t.img.w > 0);
+    const [templates, augments] = (await Promise.all([this.data.splashes(), this.data.augmentIcons()])).map(load);
     if (templates.length < 20) throw new Error('No se han podido descargar las ilustraciones de los campeones');
     let layout = null;
     try { layout = JSON.parse(fs.readFileSync(this.layoutFile, 'utf8')); } catch { }
     this.located = !!layout;
-    this.worker = new Worker(path.join(__dirname, 'vision-worker.js'), { workerData: { templates, layout } });
+    this.worker = new Worker(path.join(__dirname, 'vision-worker.js'), { workerData: { templates, augments, layout } });
     this.worker.on('message', m => this.onRead(m));
     this.worker.on('error', e => { log(`lector de la tienda: ${e.message}`); this.worker = null; this.fail('El lector de la tienda se ha parado. Reinicia la app.'); });
-    log(`lector listo: ${templates.length} campeones, tienda ${layout ? 'ya localizada' : 'por localizar'}`);
+    log(`lector listo: ${templates.length} campeones, ${augments.length} aumentos, tienda ${layout ? 'ya localizada' : 'por localizar'}`);
     this.timer = setInterval(() => this.tick().catch(e => { this.busy = false; log(`captura: ${e.message}`); }), EVERY);
     // El juego escribe este archivo al terminar una partida: las fichas dejan de valer
-    if (this.eogFile) fs.watchFile(this.eogFile, { interval: 5000 }, (a, b) => { if (a.mtimeMs > b.mtimeMs) this.reset(); });
+    if (this.eogFile) fs.watchFile(this.eogFile, { interval: 5000 }, (a, b) => { if (a.mtimeMs > b.mtimeMs) { this.reset(); this.emit('game-over'); } });
     this.push();
   }
 
@@ -61,7 +61,7 @@ class LiveCoach extends EventEmitter {
     this.worker.postMessage({ w: width, h: height, data: img.toBitmap() });
   }
 
-  onRead({ slots, layout, located, error }) {
+  onRead({ slots, offer, layout, located, error }) {
     this.busy = false;
     if (error) return log(`lector de la tienda: ${error}`);
     if (layout) {
@@ -72,7 +72,10 @@ class LiveCoach extends EventEmitter {
     this.located = located;
     if (!located) this.saveShot();
     this.last = null;
-    if ((slots && this.tracker.update(slots)) || was !== located) this.push();
+    const offered = JSON.stringify(offer || null) !== JSON.stringify(this.offer || null);
+    this.offer = offer || null;
+    if (offered && offer) log(`aumentos: ${offer.map(o => o.map(id => this.data.augments.get(id)?.name).join(' / ')).join(' | ')}`);
+    if ((slots && this.tracker.update(slots)) || was !== located || offered) this.push();
   }
 
   // Captura para poder ajustar el lector si no encuentra la tienda. Se queda en este equipo
@@ -92,16 +95,25 @@ class LiveCoach extends EventEmitter {
     this.push();
   }
 
+  // Componentes de objeto que marcas en el overlay
+  part(id, n) {
+    if (!this.tiers.items.some(i => i.id === id && i.category === 'component')) return;
+    this.tracker.add(id, n, this.tracker.parts);
+    this.push();
+  }
+
   reset() { this.tracker.reset(); this.push(); }
 
   fail(text) { this.error = text; this.push(); }
 
   get state() {
-    const { owned, shop } = this.tracker;
+    const { owned, shop, parts } = this.tracker;
+    const crafts = craftable(this.tiers.items, parts).map(i => i.id);
     return {
       ready: !!this.worker, playing: this.playing, located: this.located, error: this.error || null,
       shop: shop || [], owned: [...owned.entries()].map(([id, n]) => ({ id, n })),
-      comps: suggest({ decks: this.data.decks, owned, shop: shop || [], cost: id => this.data.champions.get(id)?.cost || 1 }),
+      parts: Object.fromEntries(parts), crafts, offer: this.offer || null,
+      comps: suggest({ decks: this.data.decks, owned, shop: shop || [], crafts, cost: id => this.data.champions.get(id)?.cost || 1 }),
     };
   }
 

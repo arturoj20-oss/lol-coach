@@ -137,4 +137,84 @@ class ShopReader {
   }
 }
 
-module.exports = { ShopReader, shrink };
+// ---------- Aumentos ----------
+const ICON = 12;             // celdas por lado
+const COARSE = 5;            // y en la primera pasada
+const ICON_MIN = 0.82;
+const TIE = 0.012;
+const TWIN = 0.985;          // iconos casi iguales: no se pueden distinguir y se devuelven juntos
+
+// Con color: los niveles de un mismo aumento (plata, oro, prismatico) solo cambian de tono
+const icon = (img, x, y, size, cells = ICON) => describe(img, x, y, size, size, cells, cells);
+
+// Los aumentos salen en tres cartas a la misma altura, con la segunda en el centro de la pantalla: se
+// busca ahi un icono conocido y despues los otros dos, a la misma distancia a cada lado
+class AugmentReader {
+  constructor(templates) {
+    this.groups = [];
+    for (const t of templates) {
+      const v = icon(t.img, 0, 0, Math.min(t.img.w, t.img.h));
+      if (!v) continue;
+      const twin = this.groups.find(g => dot(g.v, v) > TWIN);
+      if (twin) twin.ids.push(t.id); else this.groups.push({ v, coarse: icon(t.img, 0, 0, Math.min(t.img.w, t.img.h), COARSE), ids: [t.id] });
+    }
+  }
+
+  best(img, cx, cy, size, coarse = false) {
+    const v = icon(img, cx - size / 2, cy - size / 2, size, coarse ? COARSE : ICON);
+    let top = null;
+    if (v) for (const g of this.groups) { const score = dot(v, coarse ? g.coarse : g.v); if (score > (top?.score ?? 0)) top = { score, ids: g.ids, cx, cy, size }; }
+    return top;
+  }
+
+  // Ids de los iconos casi empatados con el mejor en ese sitio, el mejor primero
+  close(img, p) {
+    const v = icon(img, p.cx - p.size / 2, p.cy - p.size / 2, p.size);
+    return this.groups.map(g => ({ ids: g.ids, score: dot(v, g.v) })).filter(g => g.score > p.score - TIE)
+      .sort((a, b) => b.score - a.score).slice(0, 2).flatMap(g => g.ids);
+  }
+
+  around(img, p, reach, scales) {
+    let top = null;
+    const step = Math.max(1, p.size / 40);
+    for (const s of scales) for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+      const m = this.best(img, p.cx + dx * step, p.cy + dy * step, p.size * s);
+      if (m && m.score > (top?.score ?? 0)) top = m;
+    }
+    return top;
+  }
+
+  // Tres listas de ids (varias si comparten icono) o null
+  read(img) {
+    const small = shrink(img, SEARCH_W), k = img.w / SEARCH_W;
+    const hits = [];
+    for (let size = 26; size <= 100; size *= 1.12) {
+      const step = Math.max(1, size / 12);
+      for (let y = small.h * 0.18; y < small.h * 0.72; y += step) {
+        const m = this.best(small, small.w / 2, y, size, true);
+        if (m && m.score > 0.65) hits.push(m);
+      }
+    }
+    const spots = [];
+    for (const h of hits.sort((a, b) => b.score - a.score)) {
+      if (spots.length < 5 && !spots.some(p => Math.abs(p.cy - h.cy) < h.size * 0.2 && Math.abs(p.size / h.size - 1) < 0.15)) spots.push(h);
+    }
+    for (const h of spots) {
+      const near = this.around(img, { cx: h.cx * k, cy: h.cy * k, size: h.size * k }, 3, [0.94, 1, 1.06]);
+      const mid = near && this.around(img, near, 1, [0.97, 1, 1.03]);
+      if (!mid || mid.score < ICON_MIN) continue;
+      let pair = null;
+      for (let d = mid.size * 1.1; d < img.w * 0.36; d += mid.size / 14) {
+        const a = this.best(img, mid.cx - d, mid.cy, mid.size, true), b = this.best(img, mid.cx + d, mid.cy, mid.size, true);
+        const score = Math.min(a?.score ?? 0, b?.score ?? 0);
+        if (score > (pair?.score ?? 0.55)) pair = { score, a, b };
+      }
+      if (!pair) continue;
+      const [a, b] = [pair.a, pair.b].map(p => this.around(img, p, 2, [0.97, 1, 1.03]));
+      if (a.score >= ICON_MIN && b.score >= ICON_MIN) return [a, mid, b].map(p => this.close(img, p));
+    }
+    return null;
+  }
+}
+
+module.exports = { ShopReader, AugmentReader, shrink };

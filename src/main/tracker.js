@@ -5,13 +5,14 @@ class Tracker {
 
   reset() {
     this.owned = new Map();   // id -> copias
+    this.parts = new Map();   // componentes de objeto, a mano: id -> cantidad
     this.shop = null;         // ultima tienda leida (5 ids o null)
     this.gone = [];           // [{ slot, id, seen, counted }] huecos que se acaban de vaciar
   }
 
-  add(id, n = 1) {
-    const total = Math.max(0, (this.owned.get(id) || 0) + n);
-    if (total) this.owned.set(id, total); else this.owned.delete(id);
+  add(id, n = 1, map = this.owned) {
+    const total = Math.max(0, (map.get(id) || 0) + n);
+    if (total) map.set(id, total); else map.delete(id);
   }
 
   // slots: 5 ids o null. Devuelve true si cambia algo

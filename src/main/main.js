@@ -6,16 +6,20 @@ const { initLog, log } = require('./log');
 const { initOpgg } = require('./opgg');
 const { TftData } = require('./data');
 const { LiveCoach } = require('./live');
+const { Tiers } = require('./tiers');
+const { History } = require('./history');
+const { LocalClaude } = require('./localclaude');
+const { review } = require('./review');
 const { gameFocused } = require('./game');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 const EOG = process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'TFT', 'Saved', 'Logs', 'TFTEoGStats.json');
-const OVERLAY = { width: 300, height: 470 };
+const OVERLAY = { width: 300, height: 560 };
 const DECKS_EVERY = 3 * 3600 * 1000;
 
 let win = null, overlay = null, tray = null, exiting = false, demo = null;
-let data = null, live = null, dir = null, loadError = null;
+let data = null, tiers = null, live = null, history = null, claude = null, dir = null, loadError = null;
 
 const send = (channel, d) => { for (const w of [win, overlay]) if (w && !w.isDestroyed()) w.webContents.send(channel, d); };
 const readPrefs = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')); } catch { return {}; } };
@@ -24,7 +28,9 @@ const savePrefs = patch => { try { fs.writeFileSync(path.join(dir, 'config.json'
 const snapshot = () => ({
   error: loadError, version: data.version || null,
   champions: Object.fromEntries(data.champions), items: Object.fromEntries(data.items), traits: Object.fromEntries(data.traits), decks: data.decks,
+  augments: tiers.augments.map(a => ({ ...a, icon: data.augments.get(a.id)?.icon || a.image })), itemTiers: tiers.items, champTiers: tiers.champions,
 });
+const games = () => ({ games: history.games, ai: claude.available() });
 
 async function capture(width) {
   const display = screen.getPrimaryDisplay();
@@ -78,18 +84,26 @@ function updateOverlay(state) {
 const ACTIONS = {
   add: ({ id }) => live.adjust(id, 1),
   remove: ({ id }) => live.adjust(id, -1),
+  part: ({ id, n }) => live.part(id, n < 0 ? -1 : 1),
   reset: () => live.reset(),
+  // Revision con Claude: se guarda con la partida
+  review: async ({ id }) => {
+    const game = history.games.find(g => g.id === id);
+    if (!game) throw new Error('No se encuentra esa partida');
+    game.review = await review(claude, game, data, tiers);
+    history.save();
+    send('history', games());
+  },
   overlay: ({ on }) => { savePrefs({ showOverlay: !!on }); updateOverlay(live.state); },
   // Overlay a la vista 20 s fuera de la partida, para colocarlo
   test: () => { clearTimeout(demo); demo = setTimeout(() => { demo = null; updateOverlay(live.state); }, 20000); updateOverlay(live.state); },
-  reload: () => loadData(),
-  folder: () => shell.openPath(dir),
+  reload: () => { loadData(); },
 };
 
 async function loadData() {
   try {
     if (!data.champions.size) await data.load();
-    await data.loadDecks();
+    await Promise.all([data.loadDecks(), tiers.load()]);
     loadError = null;
   } catch (e) {
     log(`datos: ${e.message}`);
@@ -108,10 +122,15 @@ function start() {
   initLog(dir);
   initOpgg(dir);
   data = new TftData(dir);
-  live = new LiveCoach({ data, dir, capture, focused: gameFocused, decode, eogFile: EOG });
+  tiers = new Tiers(dir);
+  history = new History(dir, EOG);
+  history.read();
+  claude = new LocalClaude(path.join(dir, 'claude'));
+  live = new LiveCoach({ data, tiers, dir, capture, focused: gameFocused, decode, eogFile: EOG });
   live.on('change', s => { send('live', s); updateOverlay(s); });
-  ipcMain.handle('init', () => ({ data: snapshot(), live: live.state, showOverlay: readPrefs().showOverlay !== false }));
-  ipcMain.handle('action', (_, name, args) => { if (Object.hasOwn(ACTIONS, name)) return void ACTIONS[name](args || {}); });
+  live.on('game-over', () => { if (history.read()) send('history', games()); });
+  ipcMain.handle('init', () => ({ data: snapshot(), history: games(), live: live.state, showOverlay: readPrefs().showOverlay !== false }));
+  ipcMain.handle('action', (_, name, args) => { if (Object.hasOwn(ACTIONS, name)) return ACTIONS[name](args || {}); });
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.setToolTip('TFT Coach');
   tray.setContextMenu(Menu.buildFromTemplate([

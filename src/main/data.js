@@ -20,6 +20,7 @@ class TftData {
     this.champions = new Map();   // id -> { id, name, cost, icon, splash }
     this.items = new Map();
     this.traits = new Map();
+    this.augments = new Map();
     this.decks = [];
   }
 
@@ -29,11 +30,11 @@ class TftData {
     try {
       const [version] = await getJson(`${DD}/api/versions.json`);
       const saved = this.saved(file);
-      if (saved?.version === version) set = saved;
+      if (saved?.version === version && saved.augments) set = saved;
       else {
-        const [champion, item, trait] = await Promise.all(['champion', 'item', 'trait']
+        const [champion, item, trait, augments] = await Promise.all(['champion', 'item', 'trait', 'augments']
           .map(k => getJson(`${DD}/cdn/${version}/data/${LANG}/tft-${k}.json`).then(j => Object.values(j.data))));
-        set = { version, champion, item, trait };
+        set = { version, champion, item, trait, augments };
         fs.writeFileSync(file, JSON.stringify(set));
       }
     } catch (e) {
@@ -41,10 +42,11 @@ class TftData {
       if (!set) throw e;
       log(`datos: ${e.message}; se usan los guardados`);
     }
-    const img = (kind, name) => `${DD}/cdn/${set.version}/img/tft-${kind}/${name}`;
+    const img = (kind, name) => `${DD}/cdn/${set.version}/img/tft-${kind}/${encodeURIComponent(name)}`;
     this.version = set.version;
     this.champions = new Map(set.champion.map(c => [c.id, { id: c.id, name: c.name, cost: c.cost, icon: img('champion', c.image.icon || c.image.full), splash: img('champion', c.image.full) }]));
     this.items = new Map(set.item.map(i => [i.id, { id: i.id, name: i.name, icon: img('item', i.image.full) }]));
+    this.augments = new Map((set.augments || []).map(a => [a.id, { id: a.id, name: a.name, desc: a.description, icon: img('augment', a.image.full) }]));
     this.traits = new Map(set.trait.map(t => [t.id, { id: t.id, name: t.name }]));
   }
 
@@ -60,23 +62,25 @@ class TftData {
     }));
   }
 
-  // Ilustraciones para reconocer la tienda, guardadas en disco por version: [{ id, file }]
-  async splashes() {
-    const dir = path.join(this.dir, `splash-${this.version}`);
+  // Imagenes para reconocer la tienda y los aumentos, guardadas en disco por version: [{ id, file }]
+  splashes() { return this.images('splash', [...this.champions.values()].filter(c => c.cost <= 5).map(c => ({ id: c.id, url: c.splash }))); }
+  augmentIcons() { return this.images('augment', [...this.augments.values()].map(a => ({ id: a.id, url: a.icon }))); }
+
+  async images(kind, queue) {
+    const dir = path.join(this.dir, `${kind}-${this.version}`);
     fs.mkdirSync(dir, { recursive: true });
     const out = [];
-    const queue = [...this.champions.values()].filter(c => c.cost <= 5);
     await Promise.all(Array.from({ length: 8 }, async () => {
       for (let c; (c = queue.shift());) {
         const file = path.join(dir, `${c.id}.png`);
         try {
           if (!fs.existsSync(file)) {
-            const res = await fetch(c.splash, { signal: AbortSignal.timeout(20000) });
+            const res = await fetch(c.url, { signal: AbortSignal.timeout(20000) });
             if (!res.ok) throw new Error(String(res.status));
             fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
           }
           out.push({ id: c.id, file });
-        } catch (e) { log(`ilustracion de ${c.name}: ${e.message}`); }
+        } catch (e) { log(`imagen de ${c.id}: ${e.message}`); }
       }
     }));
     return out;

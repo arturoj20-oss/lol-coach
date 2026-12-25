@@ -18,3 +18,18 @@ const decks = [deck('fuerte', 3.9, 'X', 'Y', 'Z'), deck('mia', 4.4, 'A', 'B', 'C
 eq('sin fichas, la mas fuerte', suggest({ decks, owned: new Map() })[0].id, 'fuerte');
 eq('con fichas, la que encaja', suggest({ decks, owned: new Map([['A', 2], ['B', 1]]) })[0].id, 'mia');
 eq('que comprar', suggest({ decks, owned: new Map([['A', 3]]), shop: ['A', 'B', null, 'X', 'B'] }).find(d => d.id === 'mia').buy, ['B']);
+const { craftable, closest } = require('../src/main/advisor');
+const { rank } = require('../src/main/tiers');
+const { findMe, summary } = require('../src/main/history');
+const it = (id, ...from) => ({ id, category: 'core', from });
+const items = [it('IE', 'sword', 'glove'), it('DB', 'sword', 'sword'), it('X', 'rod', 'glove')];
+eq('objetos fabricables', craftable(items, new Map([['sword', 1], ['glove', 1]])).map(i => i.id), ['IE']);
+eq('dos iguales', craftable(items, new Map([['sword', 2]])).map(i => i.id), ['DB']);
+const d2 = [deck('a', 4.2, 'A', 'B'), { ...deck('b', 4.2, 'C', 'D'), units: [{ id: 'C', stars: 1, items: ['IE'] }, { id: 'D', stars: 1, items: [] }] }];
+eq('el objeto desempata', suggest({ decks: d2, owned: new Map(), crafts: ['IE'] })[0].id, 'b');
+eq('composicion parecida', [closest(decks, ['A', 'B', 'Q'])?.id, closest(decks, ['Q'])], ['mia', null]);
+eq('tiers por grupo', rank([{ g: 1, games: 100, avg: 4 }, { g: 1, games: 1, avg: 1 }, { g: 2, games: 5, avg: 5 }], r => r.g).map(r => r.tier || ''), ['B', '', 'B']);
+const pl = ['p1', 'p2', 'p3'].map((PUUID, i) => ({ PUUID, riotIdGameName: `n${i}`, ffaStanding: 3 - i, boardPieces: [{ championName: 'A', starLevel: 2, itemNames: [] }] }));
+eq('tu jugador', [findMe(pl, ['p1 p2 p2', 'p2']), findMe(pl, ['nada'])], [1, -1]);
+const sum = summary({ gameId: 1, statsBlock: { players: pl } }, ['p2', 'p2'], 0);
+eq('sin datos de otros', [sum.place, /p1|p2|p3|n0|n1|n2/.test(JSON.stringify(sum))], [2, false]);
