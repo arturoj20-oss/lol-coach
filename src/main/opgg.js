@@ -1,12 +1,12 @@
 // Servidor MCP publico de OP.GG (sin clave). Responde en un formato compacto:
 //   class Data: summary,core_items        <- cabeceras con los nombres de los campos
 //   Data(Summary(...),CoreItems([1,2],...)) <- valores posicionales
-// parseCompact lo convierte en objetos normales. Las respuestas se guardan 12 h en disco.
+// parseCompact lo convierte en objetos normales. Las respuestas se guardan 3 h en disco.
 const fs = require('fs');
 const path = require('path');
 
 const ENDPOINT = 'https://mcp-api.op.gg/mcp';
-const TTL = 12 * 3600 * 1000;
+const TTL = 3 * 3600 * 1000;
 
 let cacheDir = null;
 const memory = new Map();
@@ -101,80 +101,4 @@ async function callTool(name, args) {
   return data;
 }
 
-// Nombre de OP.GG a partir del id de Data Dragon / alias del cliente: LeeSin -> LEE_SIN. Con otro
-// nombre, la guia de enfrentamiento y el leaderboard responden vacio
-const OPGG_NAMES = { KogMaw: 'KOGMAW', Nunu: 'NUNU_WILLUMP', RekSai: 'REKSAI', Renata: 'RENATA_GLASC', MonkeyKing: 'WUKONG' };
-function opggName(key) {
-  if (OPGG_NAMES[key]) return OPGG_NAMES[key];
-  return key.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase();
-}
-
-const POSITIONS = ['top', 'jungle', 'mid', 'adc', 'support'];
-
-// Estadisticas, counters, sinergias y build de un campeon en un rol
-async function championAnalysis(key, position) {
-  const fields = [
-    'data.summary.average_stats.{win_rate,pick_rate,ban_rate,tier,rank}',
-    'data.strong_counters[].{champion_id,champion_name,play,win_rate}',
-    'data.weak_counters[].{champion_id,champion_name,play,my_win_rate,counter_win_rate}',
-    'data.runes.{primary_page_id,primary_rune_ids[],secondary_page_id,secondary_rune_ids[],stat_mod_ids[],play,win}',
-    'data.summoner_spells.{ids[],play,win}',
-    'data.starter_items.{ids[],play,win}',
-    'data.core_items.{ids[],play,win}',
-    'data.boots.{ids[],play,win}',
-    'data.fourth_items[].{ids[],play,win}',
-    'data.fifth_items[].{ids[],play,win}',
-    'data.skills.{order[],play,win}',
-    'data.skill_masteries.builds[].{order[],play,win}',
-    'data.damage_type',
-    ...POSITIONS.map(p => `data.synergies.${p}[].{synergy_champion_id,play,win_rate}`),
-  ];
-  const res = await callTool('lol_get_champion_analysis', { game_mode: 'ranked', champion: opggName(key), position, desired_output_fields: fields });
-  return res.data || {};
-}
-
-// Guia de enfrentamiento contra un rival: listas ordenadas por partidas de paginas de runas, objetos
-// principales, hechizos y ordenes de habilidades (el analisis general solo da la mas jugada de cada)
-async function matchupGuide(key, position, opponentKey) {
-  const res = await callTool('lol_get_lane_matchup_guide', {
-    my_champion: opggName(key), opponent_champion: opggName(opponentKey), position,
-    desired_output_fields: [
-      'data.runes[].{id,primary_page_id,primary_rune_ids[],secondary_page_id,secondary_rune_ids[],stat_mod_ids[],play,win}',
-      'data.core_items[].{ids[],play,win}',
-      'data.boots[].{ids[],play,win}',
-      'data.last_items[].{ids[],play,win}',
-    ],
-  });
-  return res.data || {};
-}
-
-// Rol principal de un campeon
-async function mainPosition(key) {
-  const res = await callTool('lol_get_champion_analysis', {
-    game_mode: 'ranked', champion: opggName(key), position: 'mid',
-    desired_output_fields: ['data.summary.positions[].name', 'data.summary.positions[].stats.{role_rate}'],
-  });
-  const positions = res.data?.summary?.positions || [];
-  const best = positions.sort((a, b) => (b.stats?.role_rate || 0) - (a.stats?.role_rate || 0))[0];
-  const map = { TOP: 'top', JUNGLE: 'jungle', MID: 'mid', MIDDLE: 'mid', ADC: 'adc', BOTTOM: 'adc', SUPPORT: 'support', UTILITY: 'support' };
-  return map[best?.name] || null;
-}
-
-// Tier list de un rol: [{ champion (nombre en ingles), win_rate, pick_rate, ban_rate, tier, rank, role_rate }]
-async function laneMeta(position) {
-  const res = await callTool('lol_list_lane_meta_champions', {
-    position, desired_output_fields: [`data.positions.${position}[].{champion,win_rate,pick_rate,ban_rate,tier,rank,role_rate}`],
-  });
-  return res.data?.positions?.[position] || [];
-}
-
-// Puntos de LP que OP.GG tiene guardados de una cuenta (Solo/Duo): [{ created_at, elo_point, tier_info }]
-async function lpHistory(gameName, tagLine, region) {
-  const res = await callTool('lol_get_summoner_profile', {
-    game_name: gameName, tag_line: tagLine, region,
-    desired_output_fields: ['data.summoner.lp_histories[].{created_at,elo_point}', 'data.summoner.lp_histories[].tier_info.{tier,division,lp}'],
-  });
-  return res.data?.summoner?.lp_histories || [];
-}
-
-module.exports = { lpHistory, initOpgg, parseCompact, callTool, championAnalysis, matchupGuide, mainPosition, laneMeta, opggName, POSITIONS };
+module.exports = { initOpgg, callTool, parseCompact };

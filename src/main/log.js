@@ -1,4 +1,4 @@
-// Registro en %APPDATA%\LoL Coach\log.txt para diagnosticar fallos (sobre todo en la seleccion)
+// Registro en %APPDATA%\TFT Coach\log.txt para diagnosticar fallos
 const fs = require('fs');
 const path = require('path');
 

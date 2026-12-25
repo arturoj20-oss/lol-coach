@@ -1,318 +1,37 @@
-// Ventana principal: estado global, barra superior, navegacion y cambio automatico de vista
-'use strict';
+// Ventana: estado del coach en directo y todas las composiciones del parche
+let live = null, showOverlay = true;
+const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-const PHASE_NAMES = {
-  None: 'Sin actividad', Lobby: 'En la sala', Matchmaking: 'Buscando partida', CheckedIntoTournament: 'Clash',
-  ReadyCheck: 'Partida encontrada', ChampSelect: 'Selección de campeones', GameStart: 'Cargando partida',
-  InProgress: 'En partida', Reconnect: 'Reconectar', WaitingForStats: 'Esperando estadísticas',
-  PreEndOfGame: 'Fin de la partida', EndOfGame: 'Fin de la partida', FailedToLaunch: 'Error al iniciar',
-};
+function side() {
+  const s = live || {};
+  const status = s.error ? ['bad', s.error] : !s.ready ? ['', 'Preparando el lector de la tienda...']
+    : !s.playing ? ['', 'Abre una partida de TFT: el coach sale solo encima del juego.']
+    : !s.located ? ['warn', 'Partida abierta. Buscando tu tienda...'] : ['ok', 'Leyendo tu tienda en directo.'];
+  $('#side').innerHTML = `<h1 class="logo">TFT Coach</h1>
+    <section class="panel"><h2>Coach en directo</h2><p class="status ${status[0]}"><i></i><span>${esc(status[1])}</span></p>
+      <label class="check"><input type="checkbox" id="ovOn" ${showOverlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
+      <button type="button" class="btn small" data-do="test">Ver el overlay 20 s para colocarlo</button></section>
+    <section class="panel"><h2>Tus fichas</h2><div class="units">${s.owned?.length ? s.owned.map(o => unit(o.id, { act: 'remove', badge: o.n > 1 ? o.n : '' })).join('') : '<span class="muted">Se rellenan solas al comprar en la tienda. También puedes pulsar campeones en las composiciones.</span>'}</div>
+      ${s.owned?.length ? `<button type="button" class="btn small" data-act="reset">Vaciar</button><h2>Encajan mejor</h2>${s.comps.map(c => `<p class="fit">${tierTag(c.tier)} ${esc(c.name)} <span class="muted">${c.units.filter(u => u.got).length}/${c.units.length}</span></p>`).join('')}` : ''}</section>
+    <section class="panel muted tiny"><p>Solo mira tu pantalla: no lee la memoria del juego ni compra por ti. Riot no permite que una app dé sugerencias según tu partida, así que usarlo es bajo tu responsabilidad.</p></section>`;
+}
 
-const VIEWS = [
-  { id: 'home', label: 'Inicio' },
-  { id: 'select', label: 'Campeones' },
-  { id: 'history', label: 'Historial' },
-  { id: 'train', label: 'Entrenar' },
-  { id: 'patch', label: 'Parche' },
-  { id: 'settings', label: 'Ajustes' },
-];
+function decks() {
+  const q = norm($('#q').value.trim());
+  const list = Data.decks.filter(d => !q || norm([d.name, ...d.units.map(u => Data.name(u.id)), ...d.traits.map(t => Data.traits[t.id]?.name || '')].join(' ')).includes(q));
+  $('#src').textContent = Data.decks.length ? `${list.length} · OP.GG, Platino o más, últimos 3 días` : '';
+  $('#decks').innerHTML = Data.error && !list.length ? `<p class="note">${esc(Data.error)} <button type="button" class="btn small" data-do="reload">Reintentar</button></p>`
+    : !Data.decks.length ? '<p class="note">Cargando composiciones...</p>' : !list.length ? '<p class="note">Ninguna composición coincide.</p>'
+    : list.map(d => `<article class="deck">
+      <div class="deck-head">${tierTag(d.tier)}<div><strong>${esc(d.name)}</strong><div class="muted tiny">${d.traits.slice(0, 5).map(t => `${t.n} ${esc(Data.traits[t.id]?.name || t.id)}`).join(' · ')}</div></div>
+        <dl><div><dt>Puesto medio</dt><dd>${dec(d.avg)}</dd></div><div><dt>Top 4</dt><dd>${pct(d.top4)}</dd></div><div><dt>Victorias</dt><dd>${pct(d.win)}</dd></div></dl></div>
+      <div class="deck-units">${[...d.units].sort((a, b) => Data.cost(a.id) - Data.cost(b.id)).map(u => `<div>${unit(u.id, { act: 'add', badge: stars(u.stars), tip: `${Data.name(u.id)}. Clic para añadirlo a tus fichas` })}<div class="items">${u.items.map(item).join('')}</div></div>`).join('')}</div>
+    </article>`).join('');
+}
 
-const App = {
-  data: {},
-  views: {},
-  current: null,
-  lastPhase: null,
-  lastPostgameId: null,
-
-  // Cada vista se registra con { channels, mount(el), update(channel) }
-  register(id, view) { this.views[id] = view; },
-
-  async start() {
-    Tip.init();
-    Seg.init();
-    Expand.init();
-    this.buildTopbar();
-    let snap;
-    try {
-      snap = await window.api.init();
-    } catch (err) {
-      setHtml($('#views'), emptyState({ glyph: 'plug', title: 'No se pudo iniciar', text: String(err?.message || err), error: true }));
-      return;
-    }
-    Object.assign(this.data, snap);
-    Theme.set(snap.config?.theme);
-    Xmas.set(snap.config?.xmas);
-    Dd.set(snap.champions);
-
-    for (const v of VIEWS) {
-      const el = $(`#view-${v.id}`);
-      this.views[v.id]?.mount(el);
-    }
-
-    // Vista inicial segun la fase
-    const phase = snap.state?.phase;
-    this.lastPhase = phase;
-    this.lastPostgameId = snap.postgame?.analysis?.matchId || null;
-    // Sin vista de partida (decision del usuario: esa informacion ya se ve en el juego y en el overlay)
-    if (phase === 'ChampSelect') this.go('select');
-    else this.go('home');
-
-    this.paintTopbar();
-    this.whatsNew();
-    for (const ch of ['config', 'state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'otp', 'training', 'draftCoach']) {
-      window.api.on(ch, data => this.set(ch, data));
-    }
-  },
-
-  set(channel, data) {
-    const prev = this.data[channel];
-    this.data[channel] = data;
-    if (channel === 'champions') Dd.set(data);
-    if (channel === 'config') { Theme.set(data?.theme); Xmas.set(data?.xmas); }
-    if (channel === 'draft') this.easterEggs(prev, data);
-    for (const v of Object.values(this.views)) {
-      if (v.channels.includes(channel)) {
-        try { v.update(channel, prev); } catch (err) { console.error(`[${channel}]`, err); }
-      }
-    }
-    this.autoNavigate(channel, data);
-    if (['state', 'draft', 'live', 'scouting', 'postgame'].includes(channel)) this.paintTopbar();
-  },
-
-  // Novedades de cada version: se enseñan una sola vez al abrir la version nueva (config.seenVersion).
-  // Solo las versiones con algo que contar; los easter eggs no se anuncian
-  WHATS_NEW: {
-    '1.2.14': ['Nuevo botón en <b>Ajustes › General</b>: «Opciones de Desarrollo».'],
-    // Texto de broma: el boton lleva al rickroll
-    '1.2.15': [
-      '<b>Coach Remoto con IA</b> (beta): el coach ahora también funciona desde nuestros servidores. Ya no necesitas clave de Anthropic ni tener Claude instalado.',
-      'Análisis de partida y consejos de selección más rápidos y con un modelo entrenado con partidas de Diamante+.',
-      'Plazas limitadas durante la beta: actívalo en <b>Ajustes › General › «Activar Características de Coach Remoto con IA»</b>.',
-    ],
-    '1.2.16': ['Nuevo en <b>Ajustes</b>: <b>Reportar un bug o sugerencia</b>. Escribe qué ha fallado o qué te gustaría y me llega directamente.'],
-    '1.2.17': [
-      'Nueva pestaña <b>Entrenar</b>, para las cinco líneas: en qué centrarte, tus objetivos, tramos de la partida contra tu rival, evolución y tus campeones.',
-      '<b>Coach IA automático</b> en la selección: aconseja baneo, pick y plan sin pulsar nada. Se activa o desactiva en Inicio › Próxima selección.',
-      '<b>Baneos por línea</b> en Ajustes › Selección de campeones: hasta 5 por línea, en orden.',
-      'El <b>CS del Tab</b> y la diferencia con tu rival son más precisos, y los picks de ADC y support tienen en cuenta a tu dúo.',
-    ],
-    '1.2.18': [
-      'Arreglado: el consejo del <b>Coach IA</b> no aparecía en la selección.',
-      'Las etiquetas del <b>Tab</b> salen en su lado también cuando juegas en el equipo rojo.',
-      '<b>Builds y explorador</b>: cada runa muestra sus propias partidas y % de victorias, y el tier es el de la línea elegida.',
-      'Se conserva la build que elijas aunque se revelen enemigos, y muchos arreglos más en el historial, el overlay y el cambio de cuenta.',
-    ],
-    '1.2.19': [
-      '<b>Mains de todos los campeones</b>: builds y enfrentamientos de 504 mains, con partidas hasta el 22 de diciembre y sin necesitar clave de Riot. Solo faltan Nunu, Kog\'Maw, Rek\'Sai, Renata y Wukong.',
-      'La app gasta bastante <b>menos memoria</b> y arranca antes.',
-    ],
-    '1.2.20': ['El <b>Tab</b> ya no muestra la diferencia de CS en la jungla: el juego no da todos los campamentos del jungla rival y la cifra era falsa.'],
-    '1.2.21': ['El <b>Coach IA</b> de la selección te aconseja qué runas llevar contra el equipo rival, entre las más jugadas de tu campeón. Con <b>«Usar estas runas»</b> las importas; nunca se cambian solas.'],
-    '1.2.22': [
-      '<b>Baneo automático</b>: actívalo en Inicio y la app baneará el mejor campeón para cada selección, según tu campeón, tu historial, tu equipo y el meta. Tienes 10 segundos para marcar otro.',
-      '<b>Decoración de Navidad</b> hasta el 28 de febrero. Se quita en Ajustes › General.',
-    ],
-  },
-
-  whatsNew() {
-    const version = this.data.state?.update?.version;
-    const notes = this.WHATS_NEW[version];
-    if (!notes || this.data.config?.seenVersion === version) return;
-    const box = document.createElement('div');
-    box.className = 'whats-new';
-    setHtml(box, html`<div class="whats-new-card" role="dialog" aria-modal="true" aria-labelledby="wnTitle">
-      <div class="whats-new-head">${raw(SVG.spark)}<h2 id="wnTitle">LoL Coach se ha actualizado</h2></div>
-      <p class="muted">Ya tienes la versión <b class="hi">${version}</b>. Novedades:</p>
-      <ul>${notes.map(n => html`<li>${raw(n)}</li>`)}</ul>
-      <div class="whats-new-foot"><button class="btn btn-primary" data-wn="ok">Entendido</button></div>
-    </div>`);
-    const close = () => {
-      window.api.setConfig({ seenVersion: version });
-      document.removeEventListener('keydown', onKey);
-      box.remove();
-    };
-    const onKey = e => { if (e.key === 'Escape') close(); };
-    box.addEventListener('click', e => { if (e.target === box || e.target.closest('[data-wn]')) close(); });
-    document.addEventListener('keydown', onKey);
-    document.body.append(box);
-    $('[data-wn]', box).focus();
-  },
-
-  // Easter egg de «Opciones de Desarrollo» (Ajustes): 5 s de rickroll encima de la ventana.
-  // Se cierra solo al terminar, o con un clic o Esc
-  rickroll() {
-    if ($('.rickroll')) return;
-    const box = document.createElement('div');
-    box.className = 'rickroll';
-    const video = document.createElement('video');
-    video.src = 'media/rickroll.webm';
-    video.autoplay = true;
-    video.playsInline = true;
-    box.append(video);
-    const close = () => { document.removeEventListener('keydown', onKey); video.pause(); box.remove(); };
-    const onKey = e => { if (e.key === 'Escape') close(); };
-    video.addEventListener('ended', close);
-    video.addEventListener('error', close);
-    box.addEventListener('click', close);
-    document.addEventListener('keydown', onKey);
-    document.body.append(box);
-    video.play().catch(() => {});
-  },
-
-  // Easter eggs de la seleccion: al bloquear Tryndamere (id 23) suena su audio una vez
-  easterEggs(prev, draft) {
-    const tryn = d => !!(d?.locked && d.myChampionId === 23);
-    if (tryn(draft) && !tryn(prev)) new Audio('sounds/tryndamere.mp3').play().catch(() => {});
-  },
-
-  // Cambia de vista sola en los momentos clave; despues el usuario puede moverse libremente
-  autoNavigate(channel, data) {
-    if (channel === 'state' && data.phase !== this.lastPhase) {
-      this.lastPhase = data.phase;
-      if (data.phase === 'ChampSelect') this.go('select');
-    }
-    if (channel === 'postgame' && data.analysis && data.analysis.matchId !== this.lastPostgameId) {
-      this.lastPostgameId = data.analysis.matchId;
-      this.go('history');
-      this.views.history?.openMatch?.(data.analysis.matchId, data.analysis);
-      this.newPostgame = this.current !== 'history';
-    }
-  },
-
-  go(id) {
-    if (!this.views[id] && !VIEWS.some(v => v.id === id)) return;
-    const changed = this.current !== id;
-    this.current = id;
-    for (const v of VIEWS) {
-      const el = $(`#view-${v.id}`);
-      el.hidden = v.id !== id;
-      const tab = $(`.tab[data-view="${v.id}"]`);
-      tab.classList.toggle('active', v.id === id);
-      tab.setAttribute('aria-selected', v.id === id);
-      tab.tabIndex = v.id === id ? 0 : -1;
-    }
-    const view = $(`#view-${id}`);
-    if (changed) {
-      // Entrada suave de la vista
-      view.classList.remove('entering');
-      void view.offsetWidth;
-      view.classList.add('entering');
-    }
-    if (id === 'history') this.newPostgame = false;
-    this.views[id]?.show?.();
-    // Los controles segmentados de una vista oculta no tenian tamano: se recolocan al mostrarla
-    Seg.syncAll(view);
-    this.moveTabInd();
-    Tip.hide();
-    this.paintTopbar();
-  },
-
-  // Indicador de la pestaña activa que se desliza entre pestañas
-  moveTabInd(animate = true) {
-    const ind = $('.tab-ind');
-    const tab = $('.tab.active');
-    if (!ind || !tab) return;
-    ind.classList.toggle('no-anim', !animate || !ind.dataset.ready);
-    ind.style.setProperty('--tab-x', tab.offsetLeft + 'px');
-    ind.style.setProperty('--tab-w', tab.offsetWidth + 'px');
-    ind.dataset.ready = '1';
-  },
-
-  buildTopbar() {
-    setHtml($('#topbar'), html`
-      <div class="brand">${raw(SVG.logo)}<span>LoL Coach</span></div>
-      <nav class="tabs" role="tablist" aria-label="Secciones">
-        ${VIEWS.map((v, i) => html`<button class="tab" role="tab" data-view="${v.id}" aria-controls="view-${v.id}" data-tip="${v.label} · Ctrl+${i + 1}"><span>${v.label}</span><i class="tab-dot"></i></button>`)}
-        <span class="tab-ind no-anim" aria-hidden="true"></span>
-      </nav>
-      <div class="drag-fill"></div>
-      <div class="top-status" id="topStatus"></div>
-      <div class="winctl">
-        <button class="icon-btn" data-win="minimize" aria-label="Minimizar" data-tip="Minimizar">${raw(SVG.minimize)}</button>
-        <button class="icon-btn close" data-win="close" aria-label="Cerrar" data-tip="Cerrar (sigue en la bandeja)">${raw(SVG.close)}</button>
-      </div>`);
-    $('#topbar').addEventListener('click', e => {
-      const tab = e.target.closest('.tab');
-      if (tab) return this.go(tab.dataset.view);
-      const w = e.target.closest('[data-win]');
-      if (w) window.api.window(w.dataset.win);
-    });
-    document.addEventListener('keydown', e => {
-      if (e.ctrlKey && !e.altKey && e.key >= '1' && e.key <= String(VIEWS.length)) { e.preventDefault(); this.go(VIEWS[+e.key - 1].id); }
-    });
-    // Flechas izquierda/derecha entre pestañas (patron tablist)
-    $('.tabs').addEventListener('keydown', e => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-      e.preventDefault();
-      const i = VIEWS.findIndex(v => v.id === this.current);
-      const n = e.key === 'Home' ? 0 : e.key === 'End' ? VIEWS.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + VIEWS.length) % VIEWS.length;
-      this.go(VIEWS[n].id);
-      $(`.tab[data-view="${VIEWS[n].id}"]`).focus();
-    });
-    window.addEventListener('resize', () => this.moveTabInd(false));
-    document.fonts?.ready.then(() => this.moveTabInd(false));
-  },
-
-  paintTopbar() {
-    const { state, draft } = this.data;
-    const dots = {
-      select: !!draft?.active,
-      history: !!this.newPostgame,
-    };
-    for (const v of VIEWS) $(`.tab[data-view="${v.id}"]`)?.classList.toggle('live', !!dots[v.id]);
-    if (!state) return;
-    this.paintUpdate(state);
-    const color = !state.connected ? 'gray' : state.status?.color || 'gray';
-    const phase = state.connected ? (PHASE_NAMES[state.phase] || state.phase || 'Conectado') : 'Cliente cerrado';
-    const s = state.summoner;
-    setHtml($('#topStatus'), html`
-      <span class="conn ${color}" data-tip="${state.status?.text || phase}"><i></i>${phase}</span>
-      ${s ? html`<span class="top-me">${icon('profile', s.profileIconId, { size: 28, round: true, name: s.gameName, tip: `${s.gameName}#${s.tagLine} · nivel ${s.level}` })}<span class="me-name">${s.gameName}<span class="muted">#${s.tagLine}</span></span></span>` : ''}`);
-  },
-
-  // Barra de actualizacion (state.update, de updater.js): descargando o lista con «Instalar y reiniciar».
-  // Al abrir, un aviso breve si estas al dia
-  paintUpdate(state) {
-    const u = state.update;
-    const bar = $('#updateBar');
-    if (!u || !bar) return;
-    if (u.state === 'latest' && !this.updateToastShown) {
-      this.updateToastShown = true;
-      this.toast(`LoL Coach está al día (versión ${u.version})`, 'ok');
-    }
-    const show = (u.state === 'downloading' || u.state === 'ready') && this.updateDismissed !== `${u.next}:${u.state}`;
-    if (!show) { bar.hidden = true; return; }
-    bar.hidden = false;
-    const busy = ['ChampSelect', 'GameStart', 'InProgress', 'Reconnect'].includes(state.phase);
-    setHtml(bar, u.state === 'downloading'
-      ? html`<span class="spinner small"></span><span class="grow">Hay una versión nueva: <b class="hi">${u.next}</b> · descargando <b class="num">${u.percent ?? 0} %</b></span>
-          <button class="btn ghost small" data-upd="later">Ocultar</button>`
-      : html`${raw(SVG.arrow)}<span class="grow">La versión <b class="hi">${u.next}</b> está lista para instalar <span class="muted">(tienes la ${u.version})</span></span>
-          <button class="btn ghost small" data-upd="later" data-tip="Se instalará sola al cerrar la app o con el cliente de LoL cerrado">Más tarde</button>
-          <span ${busy ? raw('data-tip="Cuando termine la selección o la partida"') : ''}><button class="btn btn-primary small" data-upd="install" ${busy ? 'disabled' : ''}>Instalar y reiniciar</button></span>`);
-    if (!bar.dataset.bound) {
-      bar.dataset.bound = '1';
-      bar.addEventListener('click', e => {
-        const b = e.target.closest('[data-upd]');
-        if (!b || b.disabled) return;
-        const cur = this.data.state?.update;
-        if (b.dataset.upd === 'later') { this.updateDismissed = `${cur?.next}:${cur?.state}`; bar.hidden = true; return; }
-        b.disabled = true;
-        window.api.action('installUpdate').catch(err => { this.toast(err.message || 'No se pudo instalar', 'error'); b.disabled = false; });
-      });
-    }
-  },
-
-  // Avisos breves dentro de la ventana
-  toast(text, kind = 'info') {
-    const box = $('#toasts');
-    const t = document.createElement('div');
-    t.className = `toast ${kind}`;
-    setHtml(t, html`${raw(kind === 'error' ? SVG.warn : kind === 'ok' ? SVG.check : SVG.info)}<span>${text}</span>`);
-    box.appendChild(t);
-    requestAnimationFrame(() => t.classList.add('show'));
-    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3800);
-  },
-};
-
-window.addEventListener('DOMContentLoaded', () => App.start());
+document.addEventListener('click', e => { const t = e.target.closest('[data-do]'); if (t) window.api.action(t.dataset.do); });
+document.addEventListener('change', e => { if (e.target.id === 'ovOn') { showOverlay = e.target.checked; window.api.action('overlay', { on: showOverlay }); } });
+$('#q').addEventListener('input', decks);
+window.api.on('data', d => { Data.set(d); decks(); side(); });
+window.api.on('live', s => { live = s; side(); });
+window.api.init().then(s => { Data.set(s.data); live = s.live; showOverlay = s.showOverlay; side(); decks(); });
