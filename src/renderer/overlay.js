@@ -21,10 +21,27 @@ function body() {
   const note = live.error || (!live.ready ? 'Preparando el lector...' : !live.located ? 'Buscando tu tienda en la pantalla...' : '');
   const comps = big || !live.comps.length ? live.comps : live.comps.slice(0, 1);
   return `${note ? `<p class="why">${esc(note)}</p>` : advice()}
+    ${route()}
     ${comps.map((c, i) => comp(c, i)).join('')}
-    ${live.owned.length && !live.pinned && live.hud?.stage < '4-5' ? '<p class="sure">Composición orientativa: se concreta hacia la fase 5</p>' : ''}
-    ${!big && live.comps.length > 1 && !live.pinned ? `<div class="alts">${live.comps.slice(1).map((c, i) => `<button type="button" class="alt w${i + 1}" data-pin="${esc(c.id)}" title="Ir a por ${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>` : ''}
+    ${turns()}
+    ${!big && live.comps.length > 1 && !live.pinned ? `<div class="alts">${live.comps.slice(1).map((c, i) => `<button type="button" class="alt w${i + 1}" data-pin="${esc(c.id)}" title="Ir a por ${esc(c.name)}">${percent(c)}${esc(c.name)}</button>`).join('')}</div>` : ''}
     ${big ? mine() : ''}`;
+}
+
+const percent = c => (c.odds == null || live.pinned ? '' : `<em title="Probabilidad de que la élite acabe en esta composición con tus fichas y en esta ronda">${Math.round(c.odds * 100)} %</em> `);
+
+// Que tan decidido esta el camino
+function route() {
+  const w = live.way;
+  if (!w || live.pinned) return '';
+  if (w.left) return `<p class="route turn">Cambia de ${esc(w.left)} a ${esc(live.comps[0].name)}: es lo que piden tus fichas</p>`;
+  return `<p class="route">${{ open: 'Sigue abierto: compra lo mejor que salga', lean: 'Apuntas a esta, sin cerrarte', set: 'Camino decidido' }[w.state]}</p>`;
+}
+
+// Fichas que decidirian el camino si salen
+function turns() {
+  const list = live.pinned ? [] : live.way?.turns || [];
+  return list.length ? `<div class="turns"><span class="muted">Fichas que deciden</span>${list.map(t => { const i = live.comps.findIndex(c => c.id === t.deck); return i < 0 ? '' : `<span class="w${i}" title="Si la consigues, tu camino es ${esc(live.comps[i].name)}">${unit(t.id, { tip: `${Data.name(t.id)}: si la consigues, tira hacia ${live.comps[i].name}` })}</span>`; }).join('')}</div>` : '';
 }
 
 function advice() {
@@ -33,7 +50,7 @@ function advice() {
   // Solo si respalda el consejo y no lo dice ya el motivo
   const n = !e || /élite/.test(p.why || '') ? 0 : { level: e.up, roll: e.rolled, save: e.n - Math.max(e.up, e.rolled) }[p.act] || 0;
   const said = n && n > e.n / 2 ? `${n} de ${e.n} ${{ level: 'compraron experiencia', roll: `renovaron, unos ${e.spend} de oro`, save: 'ahorraron' }[p.act]}` : '';
-  const sure = p.sure == null ? '' : `<p class="sure" title="Medido con partidas de élite que el coach no conocía">${p.sure ? 'Consejo claro: acierta 8 de cada 10' : 'Orientativo: en rondas así la élite no siempre hace lo mismo'}</p>`;
+  const sure = p.sure == null ? '' : `<p class="sure" title="Medido con partidas de élite que el coach no conocía">${p.sure ? 'Consejo claro: acierta 8 de cada 10' : 'Orientativo: aquí la élite se divide'}</p>`;
   return `${p.why ? `<p class="why">${esc(p.why)}</p>` : ''}${said ? `<p class="elite" title="Partidas de jugadores de Challenger en la misma ronda, con nivel, oro, vida y racha parecidos">Élite en tu situación: ${esc(said)}</p>` : ''}${sure}`;
 }
 
@@ -43,7 +60,7 @@ function comp(c, i) {
   const pinned = live.pinned === c.id;
   const list = big ? c.units : miss.slice(0, 7);
   return `<article class="comp w${i}">
-    <div class="comp-head">${tierTag(c.tier)}<strong title="${esc(c.name)}">${esc(c.name)}</strong><span class="muted">${c.units.filter(u => u.got).length}/${c.units.length}</span><button type="button" class="pin ${pinned ? 'on' : ''}" data-pin="${esc(c.id)}" title="${pinned ? 'Dejar de seguirla' : 'Ir a por esta: el consejo y las marcas se centran en ella'}">${pinned ? 'Fijada' : 'Fijar'}</button></div>
+    <div class="comp-head">${tierTag(c.tier)}${percent(c)}<strong title="${esc(c.name)}">${esc(c.name)}</strong><span class="muted">${c.units.filter(u => u.got).length}/${c.units.length}</span><button type="button" class="pin ${pinned ? 'on' : ''}" data-pin="${esc(c.id)}" title="${pinned ? 'Dejar de seguirla' : 'Ir a por esta: el consejo y las marcas se centran en ella'}">${pinned ? 'Fijada' : 'Fijar'}</button></div>
     ${c.needs.length ? `<p class="needs">Necesita ${esc(c.needs.map(n => n.name).join(', '))}</p>` : ''}
     <div class="units">${list.map(u => unit(u.id, { act: big ? 'add' : '', cls: u.got ? 'have' : 'miss', badge: u.got && u.got < u.need ? `${u.got}/${u.need}` : big ? stars(u.stars) : '', tip: `${Data.name(u.id)}: ${u.got} de ${u.need}${big ? '. Clic para añadir una' : ''}` })).join('')}</div>
     ${carry.map(u => `<div class="carry">${unit(u.id)}${u.items.map(item).join('')}</div>`).join('')}

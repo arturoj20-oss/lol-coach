@@ -8,7 +8,7 @@ function shopMarks(k) {
   return live.marks.map((m, i) => {
     if (!m) return '';
     const cx = (l.x + i * l.pitch) * innerWidth, cy = l.y * innerWidth;
-    return `<div class="mark w${m.comp ?? 'x'} ${m.up ? 'up' : ''}" style="left:${cx - CARD.half * k}px;top:${cy - CARD.up * k}px;width:${CARD.half * 2 * k}px;height:${(CARD.up + CARD.down) * k}px"><b style="font-size:${10.5 * k}px">${m.up ? `Sube a ${stars(m.up)}` : `${m.got}/${m.need}`}</b></div>`;
+    return `<div class="mark w${m.comp ?? 'x'} ${m.up || m.strong ? 'up' : ''}" style="left:${cx - CARD.half * k}px;top:${cy - CARD.up * k}px;width:${CARD.half * 2 * k}px;height:${(CARD.up + CARD.down) * k}px"><b style="font-size:${10.5 * k}px">${m.up ? `Sube a ${stars(m.up)}` : m.comp == null ? 'Comodín' : `${m.got}/${m.need}`}</b></div>`;
   }).join('');
 }
 

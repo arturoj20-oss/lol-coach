@@ -1,4 +1,6 @@
 // Saca las decisiones de una partida grabada: electron tools/vod.js <video> <carpeta de datos> <salida.json>
+// Tambien retransmisiones: el video puede ser un .txt con la direccion (yt-dlp -g; Electron no
+// admite direcciones como argumento) y no se guarda nada; --from=s y --for=s eligen el tramo.
 // Necesita ffmpeg. Lee un fotograma cada 0,7 s, igual que la app en directo
 const { app, nativeImage } = require('electron');
 const { spawn } = require('child_process');
@@ -8,7 +10,10 @@ const { ShopReader, AugmentReader } = require('../src/main/vision');
 const { HudReader } = require('../src/main/hud');
 const { extract } = require('../src/main/decisions');
 
-const [video, dir, out] = process.argv.slice(-3);
+const [file, dir, out] = process.argv.slice(-3);
+const video = file.endsWith('.txt') ? fs.readFileSync(file, 'utf8').trim() : file;
+const opt = name => process.argv.find(a => a.startsWith(`--${name}=`))?.split('=')[1];
+const span = [...(opt('from') ? ['-ss', opt('from')] : []), ...(opt('for') ? ['-t', opt('for')] : [])];
 const W = 1280, H = 720, SIZE = W * H * 4;
 app.setPath('userData', path.join(app.getPath('temp'), `tft-vod-${process.pid}`));
 
@@ -46,7 +51,7 @@ app.whenReady().then(async () => {
     rows.push(row);
   };
 
-  const ff = spawn('ffmpeg', ['-v', 'error', '-threads', '2', '-i', video, '-vf', `fps=10/7,scale=${W}:${H}`, '-f', 'rawvideo', '-pix_fmt', 'bgra', '-'], { windowsHide: true });
+  const ff = spawn('ffmpeg', ['-v', 'error', '-threads', '2', '-skip_frame', 'noref', ...span, '-i', video, '-vf', `fps=10/7,scale=${W}:${H}`, '-f', 'rawvideo', '-pix_fmt', 'bgra', '-'], { windowsHide: true });
   let buf = [], len = 0;
   for await (const chunk of ff.stdout) {
     buf.push(chunk); len += chunk.length;
@@ -57,6 +62,6 @@ app.whenReady().then(async () => {
   }
   const games = extract(rows, id => cost.get(id) ?? null);
   fs.writeFileSync(out, JSON.stringify({ frames, seen, layout: shop.layout, games, rows }));
-  console.log(path.basename(video), 'fotogramas', frames, 'con marcador', seen, 'partidas', games.length, games.map(g => `${g.rounds.length} rondas, nivel ${g.rounds.at(-1).levelEnd}`).join(' | '));
+  console.log(path.basename(out), 'fotogramas', frames, 'con marcador', seen, 'partidas', games.length, games.map(g => `${g.rounds.length} rondas, nivel ${g.rounds.at(-1).levelEnd}`).join(' | '));
   app.exit();
 }).catch(e => { console.log(e); app.exit(1); });

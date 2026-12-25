@@ -4,7 +4,8 @@ const path = require('path');
 const { ProDb } = require('./pro');
 const { Guides, phase } = require('./guides');
 const { similar } = require('./decisions');
-const { train, features } = require('./model');
+const { use, features } = require('./model');
+const { Flex } = require('./flex');
 
 const MIN = 8;          // partidas para decir algo de una composicion
 const WEIGHT = 40;      // cuantas partidas de Challenger pesan tanto como la media general
@@ -51,14 +52,14 @@ class Insight {
     this.guides = new Guides(this.dir);
     this.stats = new Map();
     this.rows = [];
-    try { this.rows = JSON.parse(fs.readFileSync(path.join(this.dir, 'decisions.json'), 'utf8')).rows; } catch { }
-    this.model = train(this.rows.filter(r => r.x && r.level < 10 && r.stage >= '2-1' && r.stage <= '6-1'));
+    try { const d = JSON.parse(fs.readFileSync(path.join(this.dir, 'decisions.json'), 'utf8')); this.rows = d.rows; this.model = use(d.trees); } catch { this.model = null; }
   }
 
   // Añade a cada composicion como le va en Challenger y su guia
   link(decks) {
     this.stats = deckStats(decks, this.db.boards.filter(b => b.units.some(u => decks.some(d => d.units.some(x => x.id === u[0])))));
     for (const d of decks) { d.pro = this.stats.get(d.id) || null; d.guide = this.guides.match(d); }
+    try { this.flex = new Flex(JSON.parse(fs.readFileSync(path.join(this.dir, 'flex.json'), 'utf8')), this.db.boards); } catch { this.flex = null; }
   }
 
   get due() { return this.db.due || this.guides.due; }

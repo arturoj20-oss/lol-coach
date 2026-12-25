@@ -85,8 +85,8 @@ class Board {
   update(raw) {
     if (!raw) return { hud: null, newGame: false };
     const last = this.now, round = roundIndex(raw.stage), was = roundIndex(last?.stage);
-    // Otra partida: la ronda vuelve al principio y se queda ahi
-    this.back = was != null && round != null && round < was - 3 ? this.back + 1 : 0;
+    // Otra partida: la ronda vuelve al principio y se queda ahi. En la fase 1 puede no leerse: entonces lo dice el nivel
+    this.back = was != null && (round != null ? round < was - 3 : raw.level <= 3 && last.level >= 6) ? this.back + 1 : 0;
     if (this.back >= 4) { this.reset(); this.now = raw; return { hud: raw, newGame: true }; }
     const odd = last && (raw.level < last.level || raw.level > last.level + 1 || (was != null && round != null && (round < was || round > was + 2)));
     const key = `${raw.level} ${raw.stage}`;

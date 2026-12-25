@@ -75,15 +75,13 @@ function plan({ hud, comp, cost, name }) {
 }
 
 // El modelo que ha aprendido de la elite (model.js) decide si toca ahorrar, comprar experiencia o renovar; las reglas
-// ponen el motivo cuando coinciden. Con poca vida mandan las reglas. sure: solo al ahorrar. Medido con partidas
-// apartadas, con esa probabilidad acierta el 84 %; al comprar experiencia, poco mas de la mitad
+// ponen el motivo cuando coinciden. Tambien con poca vida: la elite renueva menos de lo
+// que dirian las reglas. sure: con esa probabilidad acierta el 86 % (121 partidas, medido con las que no habia visto)
 const SURE = 0.65;
 function agree(p, elite, hud, guess) {
   if (!p?.act || !guess) return p;
-  const late = roundIndex(hud.stage) >= roundIndex('4-1');
-  if (late && hud.health != null && hud.health < DANGER && p.act === 'roll') return { ...p, sure: false };
   const can = { level: p.up != null && hud.gold >= 4 && hud.level < 10, roll: hud.gold >= 10, save: true };
-  const act = can[guess.act] ? guess.act : 'save', sure = act === 'save' && guess.save >= SURE;
+  const act = can[guess.act] ? guess.act : 'save', sure = guess[act] >= SURE;
   if (act === p.act) return { ...p, sure };
   const tip = { level: hud.gold >= p.up && (p.up <= 20 || hud.gold - p.up >= 20) ? `Sube a nivel ${hud.level + 1} (${p.up} de oro)` : hud.gold >= FULL + 4 ? `Compra experiencia hasta quedarte en ${FULL}` : 'Compra algo de experiencia', roll: 'Renueva un poco', save: 'Espera y ahorra esta ronda' }[act];
   const n = elite && { level: elite.up, roll: elite.rolled, save: elite.n - Math.max(elite.up, elite.rolled) }[act];

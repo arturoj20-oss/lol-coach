@@ -14,6 +14,7 @@ const EVERY = 500;         // ms entre lecturas
 const WIDTH = 1280;        // ancho de la captura que se analiza
 const MAX_SHOTS = 5;       // capturas guardadas en el equipo si no se encuentra la tienda
 const SHOT_EVERY = 45000;
+const SET = 0.6, LEAN = 0.3;   // probabilidad de la primera composicion para darla por decidida o por probable
 
 class LiveCoach extends EventEmitter {
   // capture(ancho) -> Promise<NativeImage|null>; focused(): TFT en primer plano; decode(file) -> { w, h, data }
@@ -91,7 +92,7 @@ class LiveCoach extends EventEmitter {
     if (offered && offer) log(`aumentos: ${offer.map(o => o.map(id => this.data.augments.get(id)?.name).join(' / ')).join(' | ')}`);
     const before = JSON.stringify(this.board.now);
     const { hud, newGame } = this.board.update(raw);
-    if (newGame) { this.rec.reset(); log('partida nueva'); this.tracker.reset(); this.forget(); }
+    if (newGame) { this.going = this.left = null; this.rec.reset(); log('partida nueva'); this.tracker.reset(); this.forget(); }
     for (const id of (offer || []).flat()) this.offered.add(id);
     let took = false;
     for (const id of chosen) {
@@ -153,17 +154,28 @@ class LiveCoach extends EventEmitter {
 
   forget() { this.picked = []; this.pinned = null; this.leader = null; this.offered.clear(); this.seen.clear(); this.bagKey = null; }
 
-  reset() { this.rec.reset(); this.tracker.reset(); this.board.reset(); this.forget(); this.push(); }
+  reset() { this.going = this.left = null; this.rec.reset(); this.tracker.reset(); this.board.reset(); this.forget(); this.push(); }
 
   fail(text) { this.error = text; this.push(); }
+
+  // Lo decidido que esta tu camino: open (aun no toca cerrarse), lean (apunta a una) o set (ya vas a esa), y si conviene cambiar
+  way(comps, hud, turns) {
+    const top = comps[0], state = top.odds >= SET ? 'set' : top.odds >= LEAN ? 'lean' : 'open';
+    // Composicion a la que ya ibas y que tus fichas han dejado atras
+    if (state === 'set' && this.going !== top.id) { this.left = this.going ? { name: this.data.decks.find(d => d.id === this.going)?.name, stage: hud.stage } : null; this.going = top.id; }
+    return { state, turns: state === 'set' ? [] : turns, left: this.left?.name && this.left.stage === hud.stage ? this.left.name : null };
+  }
 
   get state() {
     const { owned, shop, parts } = this.tracker;
     const crafts = craftable(this.tiers.items, parts).map(i => i.id);
     const cost = id => this.data.champions.get(id)?.cost || 1, augment = id => this.tiers.augments.find(a => a.id === id);
-    const comps = suggest({ decks: this.data.decks, owned, shop: shop || [], crafts, cost, picked: this.picked.map(augment).filter(Boolean), age: id => this.tracker.age(id), pinned: this.pinned, leader: this.leader, level: this.board.now?.level });
+    const hud = this.board.now, flex = owned.size && hud?.stage ? this.insight?.flex : null;
+    const ctx = { hud, owned, shop: shop || [], cost, age: id => this.tracker.age(id) };
+    const comps = suggest({ decks: this.data.decks, owned, shop: shop || [], crafts, cost, picked: this.picked.map(augment).filter(Boolean), age: id => this.tracker.age(id), pinned: this.pinned, leader: this.leader, level: hud?.level, odds: flex?.routes(this.data.decks, ctx) });
     this.leader = owned.size ? comps[0]?.id : null;
-    const hud = this.board.now;
+    const way = flex ? this.way(comps, hud, flex.turns(this.data.decks, ctx, comps)) : null;
+    const buys = flex && shop ? shop.map(id => (id && cost(id) <= hud.gold ? flex.buy(id, { ...ctx, shop: shop.filter(Boolean), comps }) : 0)) : null;
     const guess = this.insight?.guess(hud, owned, this.rec.rounds.filter(r => r.stage !== hud?.stage), cost) || null;
     const elite = this.insight?.now(hud, owned.size ? comps[0] : null) || null;
     // Por que se juega asi en esta fase, segun la guia de la composicion
@@ -174,7 +186,7 @@ class LiveCoach extends EventEmitter {
     return {
       ready: !!this.worker, playing: this.playing, located: this.located, error: this.error || null,
       visible: !!this.visible, layout: this.layout || null, offerAt: this.offerAt || null, pinned: this.pinned,
-      marks: cardMarks(shop || [], owned, comps), shop: shop || [], owned: [...owned.entries()].map(([id, n]) => ({ id, n })),
+      marks: cardMarks(shop || [], owned, comps, buys, flex ? { mark: flex.mark, strong: flex.strong, keep: !!this.pinned || way.state !== 'open' } : {}), way, shop: shop || [], owned: [...owned.entries()].map(([id, n]) => ({ id, n })),
       parts: Object.fromEntries(parts), crafts, offer: this.offer || null, helps, picked: this.picked,
       elite,
       hud: hud && { level: hud.level, xp: hud.xp, need: hud.need, gold: hud.gold, stage: hud.stage },

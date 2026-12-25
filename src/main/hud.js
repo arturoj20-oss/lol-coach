@@ -115,8 +115,11 @@ class HudReader {
     const plain = all.replace('/', '');
     const [need, exact] = BY_NEED.find(([n]) => plain.endsWith(String(n)) && /^(0|[1-9]\d?)$/.test(plain.slice(0, -String(n).length)) && Number(plain.slice(0, -String(n).length)) < n) || [];
     const xp = need ? Number(plain.slice(0, -String(need).length)) : null;
+    const odds = /^\d{1,2}/.exec(text(img, near(BOXES.odds), u, 6, color))?.[0];
+    // «36» puede ser 3/6 (nivel 3) o un x/36 (nivel 6) con la primera cifra perdida: lo aclara la tienda, 40 % de coste 2
+    if (plain === '36' && odds !== '25') return odds === '40' ? { level: 6, need: 36, xp: null } : null;
     if (exact) return { level: exact, need, xp };
-    const odds = /^\d{1,2}/.exec(text(img, near(BOXES.odds), u, 6, color))?.[0], word = text(img, near(BOXES.level), u);
+    const word = text(img, near(BOXES.level), u);
     const level = BY_ODDS[odds] || (/^([1-9]|10)$/.test(word) ? Number(word) : null);
     if (!level || (need && NEED[level] !== need)) return null;
     // «8/68» con el ultimo 8 mal leido: a nivel 8 y 9 siempre piden 68

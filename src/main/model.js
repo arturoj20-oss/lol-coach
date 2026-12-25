@@ -1,5 +1,5 @@
 // Modelo de decisiones: aprende de las rondas de jugadores de elite si toca ahorrar, comprar experiencia o renovar.
-// Bosque de arboles pequeños; se entrena al abrir la app en menos de un segundo. Sin red
+// Bosque de arboles pequeños: lo entrena tools/decisions.js y la app solo lo consulta. Sin red
 const { roundIndex } = require('./tracker');
 
 const ACTS = ['save', 'level', 'roll'];
@@ -46,18 +46,22 @@ function grow(data, idx, depth, rand) {
   return { f: best.f, at: best.at, l: side(true), r: side(false) };
 }
 
-// data: [{ x: [numeros], y: 0|1|2 }]. Devuelve x -> { save, level, roll, act, sure } o null si hay pocos datos
+// data: [{ x: [numeros], y: 0|1|2 }]. Devuelve los arboles, o null si hay pocos datos
 function train(data) {
   if (data.length < 150) return null;
   let seed = 5;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const trees = Array.from({ length: TREES }, () => grow(data, Array.from(data, () => Math.floor(rand() * data.length)), DEPTH, rand));
-  return x => {
+  return Array.from({ length: TREES }, () => grow(data, Array.from(data, () => Math.floor(rand() * data.length)), DEPTH, rand));
+}
+
+// Arboles -> funcion que da { save, level, roll, act, part } para una situacion
+function use(trees) {
+  return trees && (x => {
     const p = [0, 0, 0];
     for (let t of trees) { while (!Array.isArray(t)) t = x[t.f] <= t.at ? t.l : t.r; t.forEach((v, i) => { p[i] += v / TREES; }); }
     const w = p.map((v, i) => v * WEIGHT[i]), best = w.indexOf(Math.max(...w));
     return { save: p[0], level: p[1], roll: p[2], act: ACTS[best], part: p[best] };
-  };
+  });
 }
 
-module.exports = { train, features, did, ACTS, WEIGHT };
+module.exports = { train, use, features, did, ACTS, WEIGHT };

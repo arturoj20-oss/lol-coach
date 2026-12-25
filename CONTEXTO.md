@@ -5,6 +5,7 @@ Coach en directo para Teamfight Tactics. App independiente de LoL Coach (rama `m
 - 25/12/2026: quiere sugerencias de composiciones **en directo según sus fichas y su tienda**, sabiendo que las [normas de TFT](https://developer.riotgames.com/docs/tft) no lo permiten («an app cannot make suggestions based on the player's current game state»). La app lo avisa.
 - Límites: solo se mira la imagen de la pantalla. Sin leer la memoria del juego, sin pulsar ni comprar, sin ocultarse, sin mirar a los rivales y sin clave de Riot.
 - 25/12/2026: no parar a esperar sus decisiones. Le interesa **por qué** juegan así los profesionales (qué deciden cada ronda), no solo qué composición. El overlay, cómodo y usable.
+- 26/12/2026: quiere que la app se adapte a las fichas que salen, como la élite, y que aprenda de más partidas (valen las retransmisiones de Twitch).
 - No publicar ni crear instalador hasta que lo pida.
 
 ## Cómo funciona (`src/main`)
@@ -21,7 +22,8 @@ Coach en directo para Teamfight Tactics. App independiente de LoL Coach (rama `m
 - `hud.js`: nivel, experiencia, oro, racha, tu vida, ronda y objetos sin equipar. No depende del idioma del juego. De la lista de jugadores solo lee la cifra grande, que es la tuya.
 - Overlay: panel pequeño abajo a la derecha (hueco libre del juego) y marcas encima de las cartas de la tienda y de los aumentos, que dejan pasar los clics. Alt+C amplía, Alt+V oculta. Se puede fijar una composición.
 - Lo aprendido de Challenger está en `%APPDATA%\TFT Coach\pro`: tableros finales y guías se renuevan solos cada pocos días, despacio y nunca en partida. `decisions.json` (decisiones por ronda sacadas de vídeos de YouTube con el mismo lector) se rehace a mano con `tools`. Sin nombres de jugadores. **Nada de esto va al repositorio.**
-- Qué hacer con el oro lo decide `model.js`, que aprende de las rondas de la élite al abrir la app; las reglas de `plan.js` ponen el motivo y mandan con poca vida. En la composición cuentan, hasta el nivel 8, los inicios que recomienda cada guía.
+- Qué hacer con el oro lo decide `model.js` (bosque entrenado con `tools/decisions.js`); las reglas de `plan.js` ponen el motivo.
+- `flex.js` adapta el camino a las fichas: probabilidad de acabar en cada composición, qué cartas de la tienda compraría la élite (marcas) y qué fichas decidirían el camino. Pesos en `pro/flex.json`, entrenados con `tools/flex.js`; sin ese archivo, valen las reglas de `advisor.js`.
 
 ## Estado
 - 25/12/2026, v0.1.0: probado con pantallas simuladas (18 de 18 tiendas localizadas, 875 de 875 cartas bien) y la app completa con una partida falsa. **Falta probarlo en una partida real**: no se sabe si la tienda del juego usa las mismas ilustraciones ni el título exacto de la ventana. Si no la encuentra, guarda hasta 5 capturas en `%APPDATA%\TFT Coach\capturas` para ajustarlo.
@@ -31,13 +33,16 @@ Coach en directo para Teamfight Tactics. App independiente de LoL Coach (rama `m
 
 - 25/12/2026, v0.3.0: marcador, consejo de oro con su motivo, rasgos, base de Challenger (unos 5.300 tableros, 40 guías y las decisiones de 22 partidas grabadas) y overlay nuevo. Probado con partidas grabadas completas, en inglés y coreano, pasadas por la app real.
 - 25/12/2026, v0.4.0: el usuario pidió llegar al 80 % de certeza ampliando la base. **Medido con la app entera y cada partida apartada de la base** (491 rondas): 69 % de acierto en qué hacer con el oro (antes 57 %; el 69 % que se dio con la v0.3.0 dejaba fuera rondas). Por lo que hizo la élite: ahorrar 80 %, comprar experiencia 44 %, renovar 47 %. Cuando aconseja ahorrar «claro» (55 % de las rondas) acierta el 84 %. Decir siempre «ahorra» daría un 69 %.
-- **Más partidas casi no ayudan**: de 5 a 22 para aprender, el acierto total pasa del 69,6 % al 71,4 %. En la misma situación la élite no siempre hace lo mismo.
+- 26/12/2026, v0.5.0: leídas unas 60 h de retransmisiones públicas de Twitch de cuatro jugadores de primer nivel, al vuelo y sin guardar vídeo. Base: 121 partidas y 2.880 rondas. **Medido con grabaciones no vistas**: qué hacer con el oro, 75 % (decir siempre «ahorra», 67 %); consejos «claros», 67 % de las rondas y aciertan el 85 %. La estimación anterior de que más partidas no ayudaban era equivocada.
+- Composición final, primera / entre las tres: 36 / 50 % en la fase 3, 55 / 75 % en 4-1 a 4-3, 73 / 91 % en 4-5 a 4-7, 83 / 96 % en 5-1 a 5-3. La final se deduce de las fichas compradas. El porcentaje que enseña el panel es fiable: con 60-80 % acierta el 79 %, con más de 80 % el 95 %.
+- Cartas marcadas: la élite compra el 47 % (antes 29 %).
+- Corregidos dos fallos de lectura: «x/36» leído como nivel 3, y las primeras compras de una partida nueva apuntadas a la anterior.
 - Composición con la que acabaron, entre las tres sugeridas: 5 de 18 en 3-2, 9 de 19 en 4-2 y 16 de 18 en 5-1 (la primera, 14 de 18). El panel avisa de que es orientativa hasta entonces.
 - YouTube cortó las consultas (límite de peticiones y «demuestra que no eres un robot»): no saltárselo ni usar las cookies del usuario. Si se piden más vídeos, de uno en uno y despacio.
 
 ## Pendiente
 - **Probarlo en una partida real**: título de la ventana y capturas del juego en español.
-- Acertar antes la composición: en la fase 3 aún falla mucho.
+- En las fases 2 y 3 la composición sigue sin poder saberse: el panel dice «Sigue abierto».
 - Más partidas en `decisions.json` y rehacerlo en cada parche.
 - El banco no se ve: las fichas vendidas hay que quitarlas a mano.
 

@@ -62,3 +62,10 @@ body.ov { font-size: 10.5px; line-height: 1.35; }
 .amark .tier { display: inline-block; font-size: 1.15em; line-height: 1.4; min-width: 1.8em; }
 .amark span + span:not(.tier) { display: block; margin-top: .15em; }
 #panel .sure { margin-top: 2px; font-size: 9.5px; color: var(--text-muted); }
+#panel em { font-style: normal; font-variant-numeric: tabular-nums; color: var(--text-hi); }
+#panel .route { margin: 5px 0 0; font-size: 10.5px; color: var(--text); }
+#panel .route.turn { color: #E9B44C; font-weight: 600; }
+.turns { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 10px; }
+.turns > span:not(.muted) { display: flex; align-items: center; gap: 3px; }
+.turns .unit { width: 20px; height: 20px; border-color: var(--w); }
+.turns .muted { white-space: nowrap; }
