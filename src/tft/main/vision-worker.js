@@ -7,6 +7,7 @@ const reader = new ShopReader(workerData.templates);
 const augments = new AugmentReader(workerData.augments || []);
 const hudReader = new HudReader(workerData.items || []);
 reader.layout = workerData.layout || null;
+augments.at = workerData.offerAt || null;
 let misses = 0, turn = 0, offer = null, offerMisses = 0;
 
 parentPort.on('message', ({ offered, ...img }) => {

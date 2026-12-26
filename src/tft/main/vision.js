@@ -221,8 +221,16 @@ class AugmentReader {
     return [...best.keys()].map(g => g.ids.find(id => ids.includes(id)));
   }
 
-  // Tres listas de ids (varias si comparten icono) o null
-  read(img) {
+  // Donde ya se vieron las cartas (at): basta con reconocer dos, la otra queda vacia
+  readAt(img) {
+    const got = this.at.map(p => this.around(img, { cx: p.x * img.w, cy: p.y * img.w, size: p.size * img.w }, 2, [0.97, 1, 1.03, 1.15]));
+    return got.filter(m => m?.score >= ICON_MIN).length < 2 ? null : got.map(m => (m?.score >= ICON_MIN ? this.close(img, m) : []));
+  }
+
+  // Tres listas de ids (varias si comparten icono, vacia si no se reconoce) o null
+  read(img) { return this.search(img) || (this.at ? this.readAt(img) : null); }
+
+  search(img) {
     const small = shrink(img, SEARCH_W), k = img.w / SEARCH_W;
     const hits = [];
     for (let size = 26; size <= 100; size *= 1.12) {

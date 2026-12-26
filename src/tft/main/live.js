@@ -27,7 +27,8 @@ class LiveCoach extends EventEmitter {
     this.pinned = null;        // composicion que ha fijado el jugador
     this.leader = null;        // la que iba primera: hace falta algo mas que un empate para cambiarla
     this.picked = [];          // aumentos elegidos
-    this.offered = new Set();  // ofrecidos en esta partida
+    this.round = null;         // ultima oferta de aumentos: { ids, done }. Se elige uno, y de los que habia al final
+    this.offerFile = path.join(dir, 'offer.json');
     this.seen = new Map();     // elegidos que se ven en el tablero: id -> lecturas (al llegar a 2 se marcan, una sola vez)
     this.layoutFile = path.join(dir, 'layout.json');
     this.playing = false;
@@ -42,9 +43,11 @@ class LiveCoach extends EventEmitter {
     if (templates.length < 20) throw new Error('No se han podido descargar las ilustraciones de los campeones');
     let layout = null;
     try { layout = JSON.parse(fs.readFileSync(this.layoutFile, 'utf8')); } catch { }
+    let spots = null;
+    try { spots = JSON.parse(fs.readFileSync(this.offerFile, 'utf8')); } catch { }
     this.located = !!layout;
     this.savedLayout = layout;
-    this.worker = new Worker(path.join(__dirname, 'vision-worker.js'), { workerData: { templates, augments, items, layout } });
+    this.worker = new Worker(path.join(__dirname, 'vision-worker.js'), { workerData: { templates, augments, items, layout, offerAt: spots } });
     this.worker.on('message', m => this.onRead(m));
     this.worker.on('error', e => { log(`lector de la tienda: ${e.message}`); this.worker = null; this.fail('El lector de la tienda se ha parado. Reinicia la app.'); });
     log(`lector listo: ${templates.length} campeones, ${augments.length} aumentos, tienda ${layout ? 'ya localizada' : 'por localizar'}`);
@@ -72,12 +75,21 @@ class LiveCoach extends EventEmitter {
     if (!img || !this.focused()) { this.busy = false; return; }
     const { width, height } = img.getSize();
     this.last = img;
-    this.worker.postMessage({ w: width, h: height, data: img.toBitmap(), offered: [...this.offered].filter(id => !(this.seen.get(id) >= 2)) });
+    this.worker.postMessage({ w: width, h: height, data: img.toBitmap(), offered: this.round && !this.round.done ? this.round.ids : [] });
   }
 
-  onRead({ slots, offer, offerAt, chosen = [], hud: raw, layout, located, error }) {
+  // Los tres ofrecidos son del mismo nivel: sirve para separar los que comparten icono
+  narrow(offer) {
+    const tier = id => this.tiers.augments.find(a => a.id === id)?.rarity;
+    const sure = new Set(offer.map(ids => new Set(ids.map(tier))).filter(s => s.size === 1).map(s => [...s][0]).filter(Boolean));
+    if (sure.size !== 1) return offer;
+    return offer.map(ids => { const same = ids.filter(id => sure.has(tier(id))); return same.length ? same : ids; });
+  }
+
+  onRead({ slots, offer: rawOffer, offerAt, chosen = [], hud: raw, layout, located, error }) {
     this.busy = false;
     if (error) return log(`lector de la tienda: ${error}`);
+    const offer = rawOffer && this.narrow(rawOffer);
     if (layout) {
       log(`tienda localizada: ${JSON.stringify(layout)}`);
       try { fs.writeFileSync(this.layoutFile, JSON.stringify(layout)); } catch { }
@@ -89,18 +101,23 @@ class LiveCoach extends EventEmitter {
     const offered = JSON.stringify(offer || null) !== JSON.stringify(this.offer || null);
     this.offer = offer || null;
     if (offered) this.offerAt = offerAt || null;
+    if (offered && offer) {
+      this.round = { ids: offer.flat(), done: false };
+      this.seen.clear();
+      if (offerAt) try { fs.writeFileSync(this.offerFile, JSON.stringify(offerAt)); } catch { }
+    }
     const visible = !!raw, turned = visible !== this.visible;
     this.visible = visible;
     if (layout || !this.layout) this.layout = layout || this.layout || this.savedLayout;
-    if (offered && offer) log(`aumentos: ${offer.map(o => o.map(id => this.data.augments.get(id)?.name).join(' / ')).join(' | ')}`);
+    if (offered && offer) log(`aumentos: ${offer.map(o => o.map(id => this.data.augments.get(id)?.name).join(' / ') || 'sin reconocer').join(' | ')}`);
     const before = JSON.stringify(this.board.now);
     const { hud, newGame } = this.board.update(raw);
     if (newGame) { this.going = this.left = null; this.rec.reset(); log('partida nueva'); this.tracker.reset(); this.forget(); }
-    for (const id of (offer || []).flat()) this.offered.add(id);
     let took = false;
     for (const id of chosen) {
+      if (!this.round || this.round.done || !this.round.ids.includes(id)) continue;
       this.seen.set(id, (this.seen.get(id) || 0) + 1);
-      if (this.seen.get(id) === 2 && !this.picked.includes(id)) { this.picked.push(id); took = true; log(`aumento elegido: ${this.data.augments.get(id)?.name}`); }
+      if (this.seen.get(id) === 2) { this.round.done = true; if (this.picked.includes(id)) continue; this.picked.push(id); took = true; log(`aumento elegido: ${this.data.augments.get(id)?.name}`); }
     }
     if (hud) this.setBag(hud.bag);
     const cards = this.tracker.shop;
@@ -138,6 +155,7 @@ class LiveCoach extends EventEmitter {
   // Aumento elegido: se marca y se desmarca con un clic
   pick(id) {
     if (!this.tiers.augments.some(a => a.id === id)) return;
+    if (this.round?.ids.includes(id)) this.round.done = true;   // lo marcado a mano manda
     this.picked = this.picked.includes(id) ? this.picked.filter(p => p !== id) : [...this.picked, id].slice(-6);
     this.push();
   }
@@ -155,7 +173,7 @@ class LiveCoach extends EventEmitter {
     this.push();
   }
 
-  forget() { this.picked = []; this.pinned = null; this.leader = null; this.offered.clear(); this.seen.clear(); this.bagKey = null; }
+  forget() { this.picked = []; this.pinned = null; this.leader = null; this.round = null; this.seen.clear(); this.bagKey = null; }
 
   reset() { this.going = this.left = null; this.rec.reset(); this.tracker.reset(); this.board.reset(); this.forget(); this.push(); }
 

@@ -22,6 +22,7 @@ function summary(json, logs, at) {
   const s = json.statsBlock, i = findMe(s.players, logs);
   if (i < 0) return null;
   const me = s.players[i];
+  if (!(me.ffaStanding >= 1)) return { playing: true };   // al empezar la partida, el puesto es -1
   // El juego tambien escribe el archivo a mitad de partida, con el puesto y la vida de ese momento: solo ha acabado
   // si te has quedado sin vida o eres el ultimo en pie
   if (me.health > 0 && s.players.some((p, k) => k !== i && p.health > 0)) return { playing: true };

@@ -86,6 +86,7 @@ eq('fichas que van juntas', [synergy(many).lift('A', 'B') > 0, synergy(many).lif
 const wants = [{ buy: ['A'], units: [{ id: 'A', need: 3 }] }];
 eq('marcas segun la elite', [[0.1, 0.4], [0.6, 0.1]].map(b => cardMarks(['A', 'B'], new Map(), wants, b, { mark: 0.3, strong: 0.5 }).map(m => (m ? `${m.comp} ${m.strong}` : '-'))), [['-', 'null false'], ['0 true', '-']]);
 eq('lo que falta de tu camino se marca siempre', cardMarks(['A'], new Map(), wants, [0.1], { mark: 0.3, strong: 0.5, keep: true })[0]?.comp, 0);
+eq('partida recien empezada', summary({ gameId: 3, statsBlock: { players: [{ PUUID: 'p2', ffaStanding: -1, health: 0 }] } }, ['p2'], 0), { playing: true });
 const mid = (...hp) => summary({ gameId: 2, statsBlock: { players: hp.map((health, k) => ({ PUUID: 'p' + (k + 1), ffaStanding: k + 1, health })) } }, ['p2', 'p2'], 0);
 eq('archivo escrito a mitad de partida', mid(90, 80, 0).playing, true);
 eq('sin vida: ha acabado', mid(90, 0, 0).place, 2);

@@ -107,6 +107,15 @@ class Tiers {
   link(data) {
     const extra = new Map(this.comps.map(c => [c.id, c]));
     for (const d of data.decks) { const x = extra.get(d.id); if (x) Object.assign(d, { roll: x.roll, level: x.level, reroll: x.reroll, difficulty: x.difficulty, needs: x.needs }); }
+    // Algunos aumentos tienen otro id en OP.GG que en el juego: se unen por el archivo del icono y, si no, por el nombre
+    const known = new Set(this.augments.map(a => a.id));
+    for (const g of data.augments.values()) {
+      if (known.has(g.id)) continue;
+      const loose = this.augments.filter(a => !data.augments.has(a.id));
+      const same = loose.filter(a => String(a.image).split('/').pop().split('?')[0] === `${g.id}.png`), named = loose.filter(a => a.name === g.name);
+      const row = same[0] || (named.length === 1 ? named[0] : null);
+      if (row) row.id = g.id;
+    }
     const champs = [...data.champions.values()], traits = [...data.traits.values()].filter(t => !/UniqueTrait|IndieTrait/.test(t.id));
     for (const a of this.augments) {
       const text = `${a.name}. ${a.desc} ${data.augments.get(a.id)?.desc || ''}`;

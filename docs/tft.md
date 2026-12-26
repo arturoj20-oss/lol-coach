@@ -49,6 +49,11 @@ Coach en directo para Teamfight Tactics, dentro de LoL Coach (`src/tft`). Hasta 
   - Las marcas de compra contradecían «ahorra» (en el 27-35 % de las tiendas). Ahora solo se marca lo que cabe sin perder interés o sin quedarse sin la experiencia (`afford`), y el panel lo dice. Con camino decidido no se marcan comodines dudosos. A cambio, se marcan menos cartas de las que compra la élite, que a veces sí baja un tramo de interés.
 - 26/12/2026, **barra de objetos** (petición del usuario): los 10 componentes arriba a la izquierda; al pulsar uno, los 10 objetos que se hacen con él, con tier, los que ya puedes fabricar y para qué ficha de tu composición. Se arrastra y se quita con una casilla de la pestaña TFT.
 - 26/12/2026, tras la 1.3.0 (**sin publicar**): en el overlay se perdían clics si se repintaba entre apretar y soltar el ratón (barra de objetos, pestañas, aumentos). Ahora actúa al apretar (`PRESS`), y la barra también se abre dejando el ratón encima. Los aumentos que OP.GG no lista salen como «Sin tier». La detección del aumento elegido acierta en torno al 74 % (252 de 340 ofertas grabadas): si falla, se marca a mano en el panel.
+- 26/12/2026, segunda partida real (1.3.0, puesto 5; **arreglos sin publicar**):
+  - Historial: al empezar, el juego escribe el archivo con puesto -1 y se guardaba como terminada. Ahora se ignora; esa partida se recupera al abrir la versión nueva.
+  - Aumentos: el lector exigía reconocer los tres y no leyó la ronda 2-1 (causa probable, sin captura). Ahora recuerda dónde salen (`offer.json`) y le basta con dos.
+  - Aumento elegido: se marcaron 6 de 3. Ahora, uno por ronda y solo de los tres últimos ofrecidos. Los que comparten icono se separan por el nivel (plata, oro, prismático) de los otros dos.
+  - 11 aumentos con otro id en OP.GG salían sin tier (Paquete de setas II, Caja misteriosa...): se unen por icono o nombre en `tiers.link`.
 
 ## Pendiente
 - Confirmar en otra partida real los dos arreglos de arriba.
