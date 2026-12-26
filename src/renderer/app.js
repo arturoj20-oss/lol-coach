@@ -114,6 +114,11 @@ const App = {
       '<b>Baneo automático</b>: actívalo en Inicio y la app baneará el mejor campeón para cada selección, según tu campeón, tu historial, tu equipo y el meta. Tienes 10 segundos para marcar otro.',
       '<b>Decoración de Navidad</b> hasta el 28 de febrero. Se quita en Ajustes › General.',
     ],
+    '1.3.2': [
+      '<b>TFT</b>: las fichas que vendes se descuentan solas de tu lista.',
+      '<b>TFT</b>: con 60 o más de oro ya no aconseja ahorrar, y al final de la partida te dice que renueves.',
+      '<b>TFT</b>: corregidas lecturas malas del oro y del cartel de vender.',
+    ],
     '1.3.1': [
       '<b>TFT</b>: la partida se guarda con su puesto y sus fichas al terminar.',
       '<b>TFT</b>: el overlay responde siempre a los clics, y la barra de objetos también se abre dejando el ratón encima.',
