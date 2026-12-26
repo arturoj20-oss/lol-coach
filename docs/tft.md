@@ -7,6 +7,7 @@ Coach en directo para Teamfight Tactics, dentro de LoL Coach (`src/tft`). Hasta 
 - 25/12/2026: no parar a esperar sus decisiones. Le interesa **por qué** juegan así los profesionales (qué deciden cada ronda), no solo qué composición. El overlay, cómodo y usable.
 - 26/12/2026: quiere que la app se adapte a las fichas que salen, como la élite, y que aprenda de más partidas (valen las retransmisiones de Twitch).
 - 26/12/2026: contar las copias que llevan los rivales (botón «disputada»): propuesto y **aparcado por ahora**. Leer sus tableros, no: [Riot](https://developer.riotgames.com/docs/tft) lo prohíbe expresamente.
+- 26/12/2026: TFT va **apagado por defecto** (`config.tft`), con aviso y casilla en Ajustes › General, porque LoL Coach lo usan más personas. Publicar solo cuando el usuario lo haya probado en una partida real.
 - No publicar ni crear instalador hasta que lo pida.
 
 ## Cómo funciona (`src/tft/main`)

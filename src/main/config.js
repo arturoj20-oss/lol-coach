@@ -30,6 +30,7 @@ const DEFAULTS = {
   goals: [],            // objetivos de Entrenar: [{ key, target, since }] (training.js)
   autoDraftCoach: null, // coach con IA automatico en la seleccion; null = si con el Claude local, no con la API (se paga)
   xmas: true,           // decoracion de Navidad mientras dure la temporada (renderer/xmas.js)
+  tft: false,           // pestaña TFT y su coach en directo; apagada porque Riot no permite esos consejos (lo decide cada uno)
   mode: 'lol',          // juego elegido en la ventana: 'lol' o 'tft'
   theme: 'dark',        // tema de la ventana: 'dark', 'light' o 'system'
 };

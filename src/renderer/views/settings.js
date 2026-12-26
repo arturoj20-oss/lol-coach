@@ -22,6 +22,8 @@ App.register('settings', {
               <button type="button" data-theme-opt="system" data-tip="Sigue el modo claro u oscuro de Windows">${raw(SVG.monitor)}Sistema</button>
             </div></div>
           ${Xmas.inSeason() ? html`<label class="check"><input type="checkbox" data-k="xmas"><span>Decoración de Navidad (hasta el 28 de febrero)</span></label>` : ''}
+          <label class="check"><input type="checkbox" data-k="tft"><span>Activar Teamfight Tactics (pestaña TFT y coach en directo)</span></label>
+          <p class="muted small set-hint">Riot no permite que una app dé consejos según tu partida de TFT, y podría sancionar tu cuenta. Solo mira tu pantalla y no juega por ti, pero usarlo es bajo tu responsabilidad.</p>
           <div class="sep"></div>
           <label class="switch"><input type="checkbox" data-k="autoAccept"><span>Aceptar partida automáticamente</span></label>
           <div class="field set-range">

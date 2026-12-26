@@ -56,7 +56,8 @@ const App = {
     // Sin vista de partida (decision del usuario: esa informacion ya se ve en el juego y en el overlay)
     if (phase === 'ChampSelect') this.go('select');
     else this.go('home');
-    this.setMode(snap.config?.mode === 'tft' && phase !== 'ChampSelect' ? 'tft' : 'lol', false);
+    this.syncGames();
+    this.setMode(snap.config?.tft && snap.config.mode === 'tft' && phase !== 'ChampSelect' ? 'tft' : 'lol', false);
 
     this.paintTopbar();
     this.whatsNew();
@@ -69,7 +70,7 @@ const App = {
     const prev = this.data[channel];
     this.data[channel] = data;
     if (channel === 'champions') Dd.set(data);
-    if (channel === 'config') { Theme.set(data?.theme); Xmas.set(data?.xmas); }
+    if (channel === 'config') { Theme.set(data?.theme); Xmas.set(data?.xmas); this.syncGames(); }
     if (channel === 'draft') this.easterEggs(prev, data);
     for (const v of Object.values(this.views)) {
       if (v.channels.includes(channel)) {
@@ -181,6 +182,14 @@ const App = {
     }
   },
 
+  // El selector de juego solo sale con TFT activado en Ajustes (config.tft)
+  syncGames() {
+    const on = !!this.data.config?.tft, seg = $('.game-seg'), changed = seg.hidden === on;
+    seg.hidden = !on;
+    if (!on && this.mode === 'tft') this.setMode('lol');
+    if (changed) { this.moveTabInd(false); Seg.sync(seg, false); }
+  },
+
   // Juego de la ventana: LoL (las vistas de siempre) o TFT (un marco con su propia interfaz, src/tft/renderer)
   setMode(mode, save = true) {
     this.mode = mode;
@@ -238,7 +247,7 @@ const App = {
   buildTopbar() {
     setHtml($('#topbar'), html`
       <div class="brand">${raw(SVG.logo)}<span>LoL Coach</span></div>
-      <div class="seg game-seg" role="group" aria-label="Juego"><button type="button" class="on" data-game="lol">LoL</button><button type="button" data-game="tft">TFT</button></div>
+      <div class="seg game-seg" role="group" aria-label="Juego" hidden><button type="button" class="on" data-game="lol">LoL</button><button type="button" data-game="tft">TFT</button></div>
       <nav class="tabs" role="tablist" aria-label="Secciones">
         ${VIEWS.map((v, i) => html`<button class="tab" role="tab" data-view="${v.id}" aria-controls="view-${v.id}" data-tip="${v.label} · Ctrl+${i + 1}"><span>${v.label}</span><i class="tab-dot"></i></button>`)}
         <span class="tab-ind no-anim" aria-hidden="true"></span>

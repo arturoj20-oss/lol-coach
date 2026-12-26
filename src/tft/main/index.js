@@ -21,7 +21,7 @@ const SHORTCUTS = { 'Alt+C': () => overlay.webContents.send('tft:ui', { toggle: 
 const DECKS_EVERY = 3 * 3600 * 1000;
 const GAME_EVERY = 3000;   // ms entre miradas a si el juego esta abierto, mientras no ha arrancado
 
-let frame = null, overlay = null, marks = null, hidden = false, moving = false, exiting = false, demo = null, watch = null, getTheme = () => 'dark';
+let frame = null, overlay = null, marks = null, hidden = false, moving = false, exiting = false, demo = null, watch = null, getTheme = () => 'dark', enabled = () => false;
 let data = null, insight = null, learning = false, tiers = null, live = null, history = null, claude = null, dir = null, loadError = null;
 
 // frame: el marco de la pestaña TFT; webContents.send solo llega al marco principal, que es el de LoL
@@ -105,7 +105,7 @@ function shortcuts(on) {
 
 function updateOverlay(state) {
   if (!overlay || overlay.isDestroyed()) return;
-  const on = !!demo || (state.playing && readPrefs().showOverlay !== false), want = on && !hidden;
+  const on = enabled() && (!!demo || (state.playing && readPrefs().showOverlay !== false)), want = on && !hidden;
   if (!state.playing && !demo) hidden = false;
   shortcuts(on);
   for (const w of [marks, overlay]) {
@@ -164,7 +164,7 @@ async function loadData() {
 
 // Partidas y guias de Challenger: despacio, cada pocos dias y nunca durante una partida
 async function learn() {
-  if (learning || !insight.due || live.playing || !data.decks.length) return;
+  if (learning || !enabled() || !insight.due || live.playing || !data.decks.length) return;
   learning = true;
   await insight.update(() => live.playing || exiting).catch(e => log(`Challenger: ${e.message}`));
   learning = false;
@@ -173,7 +173,7 @@ async function learn() {
 }
 
 function start() {
-  if (live || exiting) return;
+  if (live || exiting || !enabled()) return;
   clearInterval(watch);
   dir = path.join(app.getPath('appData'), process.env.TFT_COACH_DIR || 'TFT Coach');
   fs.mkdirSync(dir, { recursive: true });
@@ -185,26 +185,28 @@ function start() {
   history = new History(dir, EOG);
   history.read();
   claude = new LocalClaude(path.join(dir, 'claude'));
-  live = new LiveCoach({ data, tiers, insight, dir, capture, focused: gameFocused, decode, eogFile: EOG });
+  live = new LiveCoach({ data, tiers, insight, dir, capture, focused: () => enabled() && gameFocused(), decode, eogFile: EOG });
   live.on('change', s => { send('live', s); updateOverlay(s); });
   live.on('game-over', () => { if (history.read()) send('history', games()); });
   createOverlay();
   createMarks();
   loadData();
-  setInterval(loadData, DECKS_EVERY);
+  setInterval(() => { if (enabled()) loadData(); }, DECKS_EVERY);
   setInterval(learn, 5 * 60 * 1000);
 }
 
-// theme(): tema de la ventana ('dark' o 'light')
-function init({ theme }) {
+// theme(): tema de la ventana ('dark' o 'light'); on(): el usuario ha activado TFT en Ajustes (config.tft)
+function init({ theme, on }) {
   getTheme = theme;
+  enabled = on;
   ipcMain.handle('tft:init', e => {
     start();
+    if (!live) throw new Error('TFT está desactivado en Ajustes');
     if (e.senderFrame?.parent) frame = e.senderFrame;
     return { data: snapshot(), history: games(), live: live.state, showOverlay: readPrefs().showOverlay !== false, theme: getTheme(), ui: { scale: uiScale() } };
   });
   ipcMain.handle('tft:action', (_, name, args) => { if (live && Object.hasOwn(ACTIONS, name)) return ACTIONS[name](args || {}); });
-  watch = setInterval(() => { if (gameFocused()) start(); }, GAME_EVERY);
+  watch = setInterval(() => { if (enabled() && gameFocused()) start(); }, GAME_EVERY);
 }
 
 function stop() {
@@ -214,4 +216,4 @@ function stop() {
   live?.stop();
 }
 
-module.exports = { init, start, stop, setTheme: () => toTab('theme', getTheme()) };
+module.exports = { init, start, stop, refresh: () => { if (live) updateOverlay(live.state); }, setTheme: () => toTab('theme', getTheme()) };

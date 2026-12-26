@@ -150,7 +150,7 @@ function cleanConfig(patch) {
   const clean = {};
   const bool = v => !!v;
   const num = (v, min, max, step = 1) => Math.min(max, Math.max(min, Math.round((Number(v) || 0) / step) * step));
-  for (const key of ['autoAccept', 'autoLock', 'autoBan', 'xmas', 'startWithWindows', 'gameCampTimers', 'csAuto', 'otpBuilds', 'autoDraftCoach']) {
+  for (const key of ['autoAccept', 'autoLock', 'autoBan', 'xmas', 'startWithWindows', 'gameCampTimers', 'csAuto', 'otpBuilds', 'autoDraftCoach', 'tft']) {
     if (key in patch) clean[key] = bool(patch[key]);
   }
   if ('acceptDelay' in patch) clean.acceptDelay = num(patch.acceptDelay, 0, 10);
@@ -209,6 +209,7 @@ function setupIpc() {
     if ('startWithWindows' in clean) applyStartWithWindows(clean.startWithWindows);
     send('config', config.get());
     if ('theme' in clean) tft.setTheme();
+    if ('tft' in clean) tft.refresh();
     if ('ban' in clean) companion.chosenBan(clean.ban);   // null: quitado
     if ('pick' in clean || 'role' in clean) companion.refreshRecs();
     if (clean.overlay) updateOverlay(companion.live.state);
@@ -254,7 +255,7 @@ async function start() {
   createWindow(icon);
   createOverlay();
   setupIpc();
-  tft.init({ theme: () => (isDarkTheme() ? 'dark' : 'light') });
+  tft.init({ theme: () => (isDarkTheme() ? 'dark' : 'light'), on: () => config.get().tft === true });
   nativeTheme.on('updated', tft.setTheme);
   companion.on('tft', tft.start);
 
