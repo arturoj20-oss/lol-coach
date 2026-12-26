@@ -1,5 +1,5 @@
 // Ventana: estado del coach en directo y todas las composiciones del parche
-let live = null, showOverlay = true;
+let live = null, showOverlay = true, showItems = true;
 
 function side() {
   const s = live || {};
@@ -8,6 +8,7 @@ function side() {
     : !s.located ? ['warn', 'Partida abierta. Buscando tu tienda...'] : ['ok', s.hud ? `Leyendo tu partida: ronda ${s.hud.stage || '-'}, nivel ${s.hud.level}, ${s.hud.gold} de oro.` : 'Leyendo tu tienda en directo.'];
   $('#side').innerHTML = `<section class="panel"><h2>Coach en directo</h2><p class="status ${status[0]}"><i></i><span>${esc(status[1])}</span></p>
       <label class="check"><input type="checkbox" id="ovOn" ${showOverlay ? 'checked' : ''}><span>Mostrar el overlay en partida</span></label>
+      <label class="check"><input type="checkbox" id="itOn" ${showItems ? 'checked' : ''}><span>Barra de objetos arriba a la izquierda</span></label>
       <button type="button" class="btn small" data-do="test">Ver el overlay 20 s para colocarlo</button><p class="muted tiny keys"><b>Alt+C</b> amplía o reduce el panel<br><b>Alt+V</b> lo oculta o lo muestra</p></section>
     <section class="panel"><h2>Tus fichas</h2><div class="units">${s.owned?.length ? s.owned.map(o => unit(o.id, { act: 'remove', badge: o.n > 1 ? o.n : '' })).join('') : '<span class="muted">Se rellenan solas al comprar en la tienda. También puedes pulsar campeones en las composiciones.</span>'}</div>
       ${s.owned?.length ? `<button type="button" class="btn small" data-act="reset">Vaciar</button><h2>Encajan mejor</h2>${s.comps.map(c => `<p class="fit">${tierTag(c.tier)} ${esc(c.name)} <span class="muted">${c.units.filter(u => u.got).length}/${c.units.length}</span></p>`).join('')}` : ''}</section>
@@ -115,10 +116,10 @@ document.addEventListener('click', e => {
     view();
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'ovOn') { showOverlay = e.target.checked; window.api.action('overlay', { on: showOverlay }); } });
+document.addEventListener('change', e => { if (e.target.id === 'ovOn') { showOverlay = e.target.checked; window.api.action('overlay', { on: showOverlay }); } else if (e.target.id === 'itOn') { showItems = e.target.checked; window.api.action('items', { on: showItems }); } });
 $('#q').addEventListener('input', view);
 window.api.on('data', d => { Data.set(d); view(); side(); });
 window.api.on('live', s => { live = s; side(); });
 window.api.on('history', h => { history = h; if (tab === 'history') view(); });
 window.api.on('theme', t => { document.documentElement.dataset.theme = t; });
-window.api.init().then(s => { document.documentElement.dataset.theme = s.theme; Data.set(s.data); live = s.live; history = s.history; showOverlay = s.showOverlay; side(); view(); });
+window.api.init().then(s => { document.documentElement.dataset.theme = s.theme; Data.set(s.data); live = s.live; history = s.history; showOverlay = s.showOverlay; showItems = s.showItems; side(); view(); });

@@ -35,13 +35,22 @@ function route() {
   const w = live.way;
   if (!w || live.pinned) return '';
   if (w.left) return `<p class="route turn">Cambia de ${esc(w.left)} a ${esc(live.comps[0].name)}: es lo que piden tus fichas</p>`;
-  return `<p class="route">${{ open: 'Sigue abierto: compra lo mejor que salga', lean: 'Apuntas a esta, sin cerrarte', set: 'Camino decidido' }[w.state]}</p>`;
+  return `<p class="route">${{ open: 'Sigue abierto: aún no te cierres a una', lean: 'Apuntas a esta, sin cerrarte', set: 'Camino decidido' }[w.state]}</p>`;
 }
 
 // Fichas que decidirian el camino si salen
 function turns() {
   const list = live.pinned ? [] : live.way?.turns || [];
   return list.length ? `<div class="turns"><span class="muted">Fichas que deciden</span>${list.map(t => { const i = live.comps.findIndex(c => c.id === t.deck); return i < 0 ? '' : `<span class="w${i}" title="Si la consigues, tu camino es ${esc(live.comps[i].name)}">${unit(t.id, { tip: `${Data.name(t.id)}: si la consigues, tira hacia ${live.comps[i].name}` })}</span>`; }).join('')}</div>` : '';
+}
+
+// Que hacer con la tienda que tienes delante, sin contradecir lo del oro
+function buying() {
+  const act = live.plan?.act;
+  if (!act || !live.visible || live.offer || !live.shop.some(Boolean)) return '';
+  const n = live.marks.filter(Boolean).length;
+  if (!n) return `<p class="buy none">${act === 'roll' ? 'Nada que comprar en esta tienda' : 'De esta tienda, no compres nada'}</p>`;
+  return `<p class="buy">Compra ${n === 1 ? 'la carta marcada' : `las ${n} marcadas`}${{ save: ': no pierdes interés', level: ': te sigue llegando para la experiencia', roll: '' }[act]}</p>`;
 }
 
 function advice() {
@@ -51,7 +60,7 @@ function advice() {
   const n = !e || /élite/.test(p.why || '') ? 0 : { level: e.up, roll: e.rolled, save: e.n - Math.max(e.up, e.rolled) }[p.act] || 0;
   const said = n && n > e.n / 2 ? `${n} de ${e.n} ${{ level: 'compraron experiencia', roll: `renovaron, unos ${e.spend} de oro`, save: 'ahorraron' }[p.act]}` : '';
   const sure = p.sure == null ? '' : `<p class="sure" title="Medido con partidas de élite que el coach no conocía">${p.sure ? 'Consejo claro: acierta 8 de cada 10' : 'Orientativo: aquí la élite se divide'}</p>`;
-  return `${p.why ? `<p class="why">${esc(p.why)}</p>` : ''}${said ? `<p class="elite" title="Partidas de jugadores de Challenger en la misma ronda, con nivel, oro, vida y racha parecidos">Élite en tu situación: ${esc(said)}</p>` : ''}${sure}`;
+  return `${buying()}${p.why ? `<p class="why">${esc(p.why)}</p>` : ''}${said ? `<p class="elite" title="Partidas de jugadores de Challenger en la misma ronda, con nivel, oro, vida y racha parecidos">Élite en tu situación: ${esc(said)}</p>` : ''}${sure}`;
 }
 
 function comp(c, i) {

@@ -5,7 +5,7 @@ const { Worker } = require('worker_threads');
 const fs = require('fs');
 const path = require('path');
 const { Tracker, Board } = require('./tracker');
-const { suggest, craftable, augmentFit, cardMarks } = require('./advisor');
+const { afford, suggest, craftable, augmentFit, cardMarks } = require('./advisor');
 const { Recorder, fresh } = require('./decisions');
 const { plan, agree } = require('./plan');
 const { log } = require('./log');
@@ -186,14 +186,17 @@ class LiveCoach extends EventEmitter {
     // Aumentos ofrecidos que ayudan a alguna de las tres composiciones: id -> posicion
     const helps = {};
     for (const id of (this.offer || []).flat()) { const i = comps.findIndex(c => augmentFit(augment(id), c)); if (i >= 0) helps[id] = i; }
+    const advice = agree(plan({ hud, comp: owned.size ? comps[0] : null, cost, name: id => this.data.champions.get(id)?.name || id }), elite, hud, guess);
+    const marks = afford(cardMarks(shop || [], owned, comps, buys, flex ? { mark: flex.mark, strong: flex.strong, keep: !!this.pinned || way.state !== 'open' } : {}), shop || [],
+      { gold: hud?.gold, act: advice?.act, up: advice?.up, full: advice?.act === 'level' && /^Sube/.test(advice.tip) && hud.gold >= advice.up }, cost, !this.pinned && (!way || way.state === 'open'));
     return {
       ready: !!this.worker, playing: this.playing, located: this.located, error: this.error || null,
       visible: !!this.visible, layout: this.layout || null, offerAt: this.offerAt || null, pinned: this.pinned,
-      marks: cardMarks(shop || [], owned, comps, buys, flex ? { mark: flex.mark, strong: flex.strong, keep: !!this.pinned || way.state !== 'open' } : {}), way, shop: shop || [], owned: [...owned.entries()].map(([id, n]) => ({ id, n })),
+      marks, way, shop: shop || [], owned: [...owned.entries()].map(([id, n]) => ({ id, n })),
       parts: Object.fromEntries(parts), crafts, offer: this.offer || null, helps, picked: this.picked,
       elite,
       hud: hud && { level: hud.level, xp: hud.xp, need: hud.need, gold: hud.gold, stage: hud.stage },
-      plan: agree(plan({ hud, comp: owned.size ? comps[0] : null, cost, name: id => this.data.champions.get(id)?.name || id }), elite, hud, guess), comps,
+      plan: advice, comps,
     };
   }
 

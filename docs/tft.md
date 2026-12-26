@@ -46,6 +46,8 @@ Coach en directo para Teamfight Tactics, dentro de LoL Coach (`src/tft`). Hasta 
 - 26/12/2026, **primera partida real del usuario**: la tienda, los aumentos en español y el título de la ventana (`TFT`) se leen bien. Dos quejas, arregladas sin confirmar en partida:
   - Las fichas se vaciaban a mitad: el juego también escribe `TFTEoGStats.json` durante la partida. Ahora solo cuenta si te has quedado sin vida o eres el último en pie (`summary` en `history.js`).
   - La composición sugerida bailaba. Medido en 125 grabaciones: 18 cambios por partida; ahora unos 4, con el mismo acierto (3 puntos menos como mucho). La tienda ya no influye en el camino y otra composición tiene que ser el doble de probable (`SWITCH` en `advisor.js`).
+  - Las marcas de compra contradecían «ahorra» (en el 27-35 % de las tiendas). Ahora solo se marca lo que cabe sin perder interés o sin quedarse sin la experiencia (`afford`), y el panel lo dice. Con camino decidido no se marcan comodines dudosos. A cambio, se marcan menos cartas de las que compra la élite, que a veces sí baja un tramo de interés.
+- 26/12/2026, **barra de objetos** (petición del usuario): los 10 componentes arriba a la izquierda; al pulsar uno, los 10 objetos que se hacen con él, con tier, los que ya puedes fabricar y para qué ficha de tu composición. Se arrastra y se quita con una casilla de la pestaña TFT.
 
 ## Pendiente
 - Confirmar en otra partida real los dos arreglos de arriba.

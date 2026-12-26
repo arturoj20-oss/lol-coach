@@ -69,3 +69,28 @@ body.ov { font-size: 10.5px; line-height: 1.35; }
 .turns > span:not(.muted) { display: flex; align-items: center; gap: 3px; }
 .turns .unit { width: 20px; height: 20px; border-color: var(--w); }
 .turns .muted { white-space: nowrap; }
+#panel .buy { margin-top: 3px; color: #4FD1B5; font-weight: 600; }
+#panel .buy.none { color: var(--text-muted); font-weight: 400; }
+
+/* Barra de componentes */
+#bar { width: max-content; }
+#bar .strip { display: flex; align-items: center; gap: 3px; width: max-content; padding: 3px 4px; border: 1px solid #3B4B52; border-radius: 6px; background: rgba(13, 20, 24, .9); }
+#bar .grip { width: 8px; height: 20px; border-radius: 3px; background: repeating-linear-gradient(#52636B 0 1px, transparent 1px 4px); -webkit-app-region: drag; }
+#bar button { position: relative; width: 24px; height: 24px; padding: 0; border: 1.5px solid #3B4B52; border-radius: 4px; background: none; cursor: pointer; }
+#bar button:hover { border-color: var(--text-muted); }
+#bar button.have { border-color: #4FD1B5; }
+#bar button.on { border-color: #F0BC55; box-shadow: 0 0 0 1px #F0BC55; }
+#bar button .item { display: block; width: 100%; height: 100%; }
+#bar button b { position: absolute; right: 0; bottom: 0; padding: 0 3px; border-radius: 3px 0 0 0; background: rgba(0, 0, 0, .8); color: #FFF; font-size: 9px; line-height: 11px; }
+#bar .made { width: 392px; box-sizing: border-box; margin-top: 3px; padding: 5px 7px 6px; border: 1px solid #3B4B52; border-radius: 6px; background: rgba(13, 20, 24, .95); }
+#bar .made p { margin: 0 0 4px; } #bar .made p.muted { margin: 4px 0 0; font-size: 9.5px; }
+#bar .made strong { color: var(--text-hi); }
+#bar .made > div { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; }
+.rec { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 1px 3px; border: 1px solid transparent; border-radius: 4px; }
+.rec.ready { border-color: #4FD1B5; background: rgba(79, 209, 181, .1); }
+.rec i { font-style: normal; color: var(--text-muted); }
+.rec .item { flex: none; width: 20px; height: 20px; }
+.rec > .item:first-child { width: 16px; height: 16px; }
+.rec .tier { min-width: 16px; padding: 0 2px; border-radius: 3px; font-size: 9px; line-height: 13px; }
+.rec span:not(.tier):not(.unit) { flex: 1; min-width: 0; color: var(--text-hi); font-size: 10px; line-height: 1.1; }
+.rec .unit { flex: none; width: 18px; height: 18px; border-width: 1px; border-radius: 3px; }

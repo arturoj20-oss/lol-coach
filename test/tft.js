@@ -94,3 +94,10 @@ const pair = ['A', 'B'].map(id => ({ id, name: id, avg: 4, traits: [], units: [{
 const first = (a, b, leader) => suggest({ decks: pair, owned: new Map([['A1', 1]]), odds: new Map([['A', a], ['B', b]]), leader })[0].id;
 eq('la composicion no cambia por poco', first(0.3, 0.5, 'A'), 'A');
 eq('cambia si otra es mas del doble de probable', first(0.2, 0.5, 'A'), 'B');
+const { afford } = require('../src/tft/main/advisor');
+const mk = [{ comp: 1 }, { comp: 0 }, { comp: 0, up: 2 }, { comp: null }], kept = (o, open = true) => afford(mk, ['a', 'b', 'c', 'd'], o, () => 2, open).map(Boolean);
+eq('ahorrando, solo lo que no baja el interes', kept({ gold: 34, act: 'save' }), [false, true, true, false]);
+eq('ahorrando sin margen, nada', kept({ gold: 30, act: 'save' }), [false, false, false, false]);
+eq('con el interes maximo, lo que pasa de 50', kept({ gold: 58, act: 'save' }, false), [false, true, true, false]);
+eq('al subir, se guarda la experiencia', kept({ gold: 22, act: 'level', up: 20, full: true }), [false, false, true, false]);
+eq('al renovar, todo lo marcado', kept({ gold: 30, act: 'roll' }), [true, true, true, true]);

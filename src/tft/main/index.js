@@ -21,12 +21,12 @@ const SHORTCUTS = { 'Alt+C': () => overlay.webContents.send('tft:ui', { toggle: 
 const DECKS_EVERY = 3 * 3600 * 1000;
 const GAME_EVERY = 3000;   // ms entre miradas a si el juego esta abierto, mientras no ha arrancado
 
-let frame = null, overlay = null, marks = null, hidden = false, moving = false, exiting = false, demo = null, watch = null, getTheme = () => 'dark', enabled = () => false;
+let frame = null, overlay = null, marks = null, bar = null, hidden = false, moving = false, exiting = false, demo = null, watch = null, getTheme = () => 'dark', enabled = () => false;
 let data = null, insight = null, learning = false, tiers = null, live = null, history = null, claude = null, dir = null, loadError = null;
 
 // frame: el marco de la pestaña TFT; webContents.send solo llega al marco principal, que es el de LoL
 const toTab = (channel, d) => { try { if (frame && !frame.isDestroyed()) frame.send(`tft:${channel}`, d); } catch { frame = null; } };
-const send = (channel, d) => { toTab(channel, d); for (const w of [overlay, marks]) if (w && !w.isDestroyed()) w.webContents.send(`tft:${channel}`, d); };
+const send = (channel, d) => { toTab(channel, d); for (const w of [overlay, marks, bar]) if (w && !w.isDestroyed()) w.webContents.send(`tft:${channel}`, d); };
 const readPrefs = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')); } catch { return {}; } };
 const savePrefs = patch => { try { fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ ...readPrefs(), ...patch }, null, 2)); } catch { } };
 
@@ -66,6 +66,28 @@ function createOverlay() {
     savePrefs({ panel: { x: b.x, y: up ? b.y + b.height : b.y, up } });
   });
   place(PANEL.height);
+}
+
+// Barra de componentes, arriba a la izquierda: entre el boton de gestos y la ronda. Se puede arrastrar
+function createBar() {
+  bar = new BrowserWindow({
+    width: 300, height: 34, transparent: true, frame: false, resizable: false, maximizable: false, fullscreenable: false,
+    focusable: false, skipTaskbar: true, hasShadow: false, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
+  });
+  bar.setAlwaysOnTop(true, 'screen-saver');
+  bar.setContentProtection(true);
+  bar.loadFile(path.join(RENDERER, 'items.html'));
+  bar.on('moved', () => { if (!moving) { const { x, y } = bar.getBounds(); savePrefs({ bar: { x, y } }); } });
+}
+
+function placeBar(width, height) {
+  if (exiting || bar.isDestroyed()) return;
+  const { bounds } = screen.getPrimaryDisplay(), k = bounds.height / 720, saved = readPrefs().bar;
+  const inside = saved && screen.getAllDisplays().some(d => saved.x >= d.bounds.x && saved.x < d.bounds.x + d.bounds.width && saved.y >= d.bounds.y && saved.y < d.bounds.y + d.bounds.height);
+  moving = true;
+  bar.setBounds({ ...(inside ? saved : { x: bounds.x + Math.round(46 * k), y: bounds.y + Math.round(3 * k) }), width, height });
+  setTimeout(() => { moving = false; }, 50);
 }
 
 // Marcas sobre las cartas: ocupa toda la pantalla y deja pasar el raton
@@ -108,14 +130,15 @@ function updateOverlay(state) {
   const on = enabled() && (!!demo || (state.playing && readPrefs().showOverlay !== false)), want = on && !hidden;
   if (!state.playing && !demo) hidden = false;
   shortcuts(on);
-  for (const w of [marks, overlay]) {
-    if (want && !w.isVisible()) {
+  for (const w of [marks, overlay, bar]) {
+    const show = want && (w !== bar || readPrefs().showItems !== false);
+    if (show && !w.isVisible()) {
       w.showInactive();
       w.setAlwaysOnTop(true, 'screen-saver');
       // Windows la recorta al crearla para no tapar la barra de tareas
       if (w === marks) w.setBounds(screen.getPrimaryDisplay().bounds);
     }
-    if (!want && w.isVisible()) w.hide();
+    if (!show && w.isVisible()) w.hide();
   }
 }
 
@@ -127,7 +150,9 @@ const ACTIONS = {
   pin: ({ id }) => live.pin(id),
   hide: () => { hidden = true; updateOverlay(live.state); },
   size: ({ h }) => { if (h > 20 && h < 4000) place(Math.round(h)); },
-  scale: ({ by }) => { savePrefs({ scale: Math.min(1.4, Math.max(0.8, Math.round(((readPrefs().scale || 1) + Math.sign(by) * 0.1) * 10) / 10)) }); overlay.webContents.send('tft:ui', { scale: uiScale() }); place(); },
+  itemsSize: ({ w, h }) => { if (w > 20 && w < 4000 && h > 10 && h < 4000) placeBar(Math.round(w), Math.round(h)); },
+  items: ({ on }) => { savePrefs({ showItems: !!on }); updateOverlay(live.state); },
+  scale: ({ by }) => { savePrefs({ scale: Math.min(1.4, Math.max(0.8, Math.round(((readPrefs().scale || 1) + Math.sign(by) * 0.1) * 10) / 10)) }); for (const w of [overlay, bar]) w.webContents.send('tft:ui', { scale: uiScale() }); place(); },
   reset: () => live.reset(),
   // Revision con Claude: se guarda con la partida
   review: async ({ id }) => {
@@ -190,6 +215,7 @@ function start() {
   live.on('eog', () => { if (history.read()) { live.gameOver(); send('history', games()); } });
   createOverlay();
   createMarks();
+  createBar();
   loadData();
   setInterval(() => { if (enabled()) loadData(); }, DECKS_EVERY);
   setInterval(learn, 5 * 60 * 1000);
@@ -203,7 +229,7 @@ function init({ theme, on }) {
     start();
     if (!live) throw new Error('TFT está desactivado en Ajustes');
     if (e.senderFrame?.parent) frame = e.senderFrame;
-    return { data: snapshot(), history: games(), live: live.state, showOverlay: readPrefs().showOverlay !== false, theme: getTheme(), ui: { scale: uiScale() } };
+    return { data: snapshot(), history: games(), live: live.state, showOverlay: readPrefs().showOverlay !== false, showItems: readPrefs().showItems !== false, theme: getTheme(), ui: { scale: uiScale() } };
   });
   ipcMain.handle('tft:action', (_, name, args) => { if (live && Object.hasOwn(ACTIONS, name)) return ACTIONS[name](args || {}); });
   watch = setInterval(() => { if (enabled() && gameFocused()) start(); }, GAME_EVERY);

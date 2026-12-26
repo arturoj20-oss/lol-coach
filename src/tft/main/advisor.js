@@ -93,4 +93,18 @@ function cardMarks(shop, owned, comps, buys = null, { mark = 0, strong = 1, keep
   });
 }
 
-module.exports = { opening, suggest, cardMarks, augmentFit, craftable, closest };
+// Deja solo las marcas que caben en el oro sin contradecir el consejo: ahorrando, sin bajar de tramo de interes; al
+// subir, sin quedarte sin la experiencia. Primero lo que completa estrella, luego lo de tu composicion.
+// open: aun no hay camino, valen los comodines; si lo hay, solo tu composicion, estrellas y lo que la elite compraria seguro
+function afford(marks, shop, { gold, act, up, full }, cost, open) {
+  if (gold == null || !act || act === 'roll') return marks;
+  const spare = gold >= 50 ? gold - 50 : gold % 10;
+  let left = act === 'level' ? (full ? gold - up : Math.min(spare, 3)) : spare;
+  const value = m => (m.up ? 4 : 0) + (m.comp === 0 ? 2 : 0) + (m.strong ? 1 : 0), keep = new Set();
+  for (const { m, i } of marks.map((m, i) => ({ m, i })).filter(({ m }) => m && (open || m.up || m.comp === 0 || m.strong)).sort((a, b) => value(b.m) - value(a.m))) {
+    if (cost(shop[i]) <= left) { keep.add(i); left -= cost(shop[i]); }
+  }
+  return marks.map((m, i) => (keep.has(i) ? m : null));
+}
+
+module.exports = { afford, opening, suggest, cardMarks, augmentFit, craftable, closest };
