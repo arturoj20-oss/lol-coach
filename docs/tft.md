@@ -55,6 +55,11 @@ Coach en directo para Teamfight Tactics, dentro de LoL Coach (`src/tft`). Hasta 
   - Aumento elegido: se marcaron 6 de 3. Ahora, uno por ronda y solo de los tres últimos ofrecidos. Los que comparten icono se separan por el nivel (plata, oro, prismático) de los otros dos.
   - 11 aumentos con otro id en OP.GG salían sin tier (Paquete de setas II, Caja misteriosa...): se unen por icono o nombre en `tiers.link`.
   - **Diario** (aprobado por el usuario): casilla `journal`, apagada por defecto. Escribe en `diario\AAAA-MM-DD.txt` lo leído y lo aconsejado, con `*` en las cartas marcadas; guarda 14 días.
+- 26/12/2026, tercera partida real (1.3.1, **puesto 1**), analizada con el diario. Bien: 3 cambios de composición, los tres aumentos elegidos detectados e historial guardado. Arreglado después (**sin publicar**):
+  - Las ventas no se restaban (25 fichas distintas al final; 10 en el tablero). Ahora se deducen por el oro que entra (`Tracker.sold`), sin tocar las de tu composición ni bajar de tu nivel, y nunca hay más de las que caben (`fit`). Repitiendo el diario: de 15 de más a 2, y falta una (Locke).
+  - El cartel de «Vender» se leía como dos Braum en la tienda (`selling`).
+  - El oro perdía a veces la primera cifra (79 → 7): se aguanta el anterior hasta un minuto (`LOST`).
+  - «Espera y ahorra» con 60 o más de oro: la élite lo gasta en torno al 70 % de las veces (36 grabaciones) y se queda en unos 50. Ahora mandan las reglas (`IDLE`), y a nivel 10 desde 5-5 se aconseja renovar.
 
 ## Pendiente
 - Confirmar en otra partida real los dos arreglos de arriba.

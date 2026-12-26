@@ -42,6 +42,11 @@ eq('sin gastar oro no hay compra', gold(['ABCDE', 20], ['A.CDE', 20], ['A.CDE', 
 eq('compra y renovacion entre lecturas', gold(['ABCDE', 20], ['FGHIJ', 13]), { E: 1 });
 eq('si hay duda no se inventa', gold(['ABCDE', 20], ['FGHIJ', 15]), {});
 eq('comprar las cinco', gold(['ABCDE', 30], ['.....', 16], ['.....', 16]), { A: 1, B: 1, C: 1, D: 1, E: 1 });
+const sell = (own, keep, ...reads) => { const t = new Tracker(id => price[id] ?? 1); for (const [id, n] of Object.entries(own)) t.add(id, n); t.keep = new Set(keep); for (const [s, g, level = 5] of reads) t.update(s.split('').map(c => (c === '.' ? null : c)), { gold: g, stage: '3-2', level }); return Object.fromEntries(t.owned); };
+eq('ficha vendida', sell({ B: 3, C: 1, E: 1 }, ['E'], ['FGHIJ', 20, 2], ['FGHIJ', 25, 2]), { C: 1, E: 1 });
+eq('la de tu composicion no se da por vendida', sell({ E: 1 }, ['E'], ['FGHIJ', 20], ['FGHIJ', 25]), { E: 1 });
+eq('cartel de vender', sell({}, [], ['FGHIJ', 20], ['...KK', 20], ['FGHIJ', 20]), {});
+eq('no caben mas', Object.keys(sell({ A: 1, B: 1, C: 1, F: 1, G: 1, H: 1, I: 1, J: 1, K: 1, L: 1, M: 1, N: 1 }, ['A'], ['.....', 20, 2])).length, 11);
 const rd = (level, stage, g = 10) => ({ level, stage, gold: g, xp: 0, need: 10, bag: [] });
 const board = (...r) => { const b = new Board(); return r.map(x => b.update(x)).map(x => (x.newGame ? 'nueva' : x.hud ? x.hud.level : '-')).join(' '); };
 eq('lectura mala suelta', board(rd(5, '3-1'), rd(5, '3-1'), rd(1, '3-1'), rd(5, '3-1')), '- 5 - 5');
@@ -64,6 +69,7 @@ eq('nombres enteros', mentions('Obtienes 1 Vi y un emblema de K/DA', [{ id: 1, n
 const bd = new Board(), see = (xp, gold) => bd.update({ stage: '4-2', level: 7, need: 60, xp, gold, streak: 1, health: 80, bag: [] }).hud;
 see(38, 50); see(38, 50);
 eq('una cifra mal leida no cuenta', [see(3, 50).xp, see(38, 500).gold, see(42, 46).xp], [38, 50, 42]);
+eq('oro sin la primera cifra', [see(42, 79).gold, see(42, 79).gold, see(42, 7).gold, see(42, 5).gold, see(42, 76).gold], [46, 79, 79, 79, 76]);
 const { cardMarks } = require('../src/tft/main/advisor');
 eq('marcas de la tienda', cardMarks(['A', 'A', 'B', null, 'Z'], new Map([['A', 1], ['B', 2]]), [{ buy: ['A'], units: [{ id: 'A', need: 9 }] }]),
   [{ comp: 0, got: 1, need: 9, up: 0 }, { comp: 0, got: 2, need: 9, up: 2 }, { comp: null, got: 2, need: 3, up: 2 }, null, null]);

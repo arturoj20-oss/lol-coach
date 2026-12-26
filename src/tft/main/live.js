@@ -195,6 +195,7 @@ class LiveCoach extends EventEmitter {
     const ctx = { hud, owned, shop: shop || [], cost, age: id => this.tracker.age(id) };
     const comps = suggest({ decks: this.data.decks, owned, shop: shop || [], crafts, cost, picked: this.picked.map(augment).filter(Boolean), age: id => this.tracker.age(id), pinned: this.pinned, leader: this.leader, level: hud?.level, odds: flex?.routes(this.data.decks, { ...ctx, shop: [] }) });   // sin la tienda: cambia con cada renovacion y haria bailar el camino
     this.leader = owned.size ? comps[0]?.id : null;
+    this.tracker.keep = new Set(owned.size ? comps.flatMap((c, i) => (i && c.id !== this.pinned ? [] : c.units.map(u => u.id))) : []);
     const way = flex ? this.way(comps, hud, flex.turns(this.data.decks, ctx, comps)) : null;
     const buys = flex && shop ? shop.map(id => (id && cost(id) <= hud.gold ? flex.buy(id, { ...ctx, shop: shop.filter(Boolean), comps }) : 0)) : null;
     const guess = this.insight?.guess(hud, owned, this.rec.rounds.filter(r => r.stage !== hud?.stage), cost) || null;

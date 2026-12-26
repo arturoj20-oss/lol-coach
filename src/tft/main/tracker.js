@@ -2,6 +2,15 @@
 // compra, y el oro que baja lo confirma. Lo que no pasa por la tienda (carrusel, orbes, ventas) se corrige a mano
 const roundIndex = stage => { const m = /^(\d)-(\d)$/.exec(stage || ''); return m ? Number(m[1]) * 7 + Number(m[2]) : null; };
 
+// Al arrastrar una ficha, el cartel de «Vender» tapa la tienda y se lee como dos cartas iguales a la derecha
+const selling = (slots, prev) => !slots[0] && !slots[1] && !slots[2] && slots[3] && slots[3] === slots[4] && !(prev?.[3] === slots[3] && prev?.[4] === slots[4]);
+
+// Fichas en las que se juntan n copias: [copias de cada una]
+const bodies = n => { const out = []; for (const k of [9, 3, 1]) for (; n >= k; n -= k) out.push(k); return out; };
+// Lo que da el juego al vender una ficha de k copias
+const worth = (cost, k) => (k === 1 || cost === 1 ? cost * k : cost * k - 1);
+const BENCH = 9;
+
 class Tracker {
   // cost: id -> coste en oro (para cuadrar las compras con lo que baja el oro)
   constructor(cost = () => null) { this.cost = cost; this.reset(); }
@@ -14,6 +23,29 @@ class Tracker {
     this.gone = [];           // [{ slot, id, seen, counted, gold }] huecos que se acaban de vaciar
     this.gold = null;
     this.stage = null;
+    this.level = null;
+    this.keep = new Set();    // fichas de la composicion que sigues: no se dan por vendidas
+  }
+
+  // Las que sobran, primero las que hace mas que no compras
+  spare() { return [...this.owned.keys()].filter(id => !this.keep.has(id)).sort((a, b) => this.age(b) - this.age(a)); }
+
+  count() { return [...this.owned.values()].reduce((n, c) => n + bodies(c).length, 0); }
+
+  // Ha subido el oro en la misma ronda: ficha de las que sobran que se vende justo por eso. Con menos fichas que
+  // nivel no se quita ninguna: el tablero suele estar lleno, y ese oro vendra de otra cosa
+  sold(gain) {
+    if (this.count() <= (this.level || 0)) return false;
+    for (const id of this.spare()) for (const k of bodies(this.owned.get(id))) if (worth(this.cost(id) ?? 0, k) === gain) { this.add(id, -k); return true; }
+    return false;
+  }
+
+  // No caben mas fichas que el nivel y el banquillo: si salen mas, las mas antiguas se vendieron sin verlo
+  fit() {
+    if (!this.level) return false;
+    let over = this.count() - this.level - BENCH, cut = false;
+    for (const id of this.spare()) for (const k of bodies(this.owned.get(id)).reverse()) if (over > 0) { this.add(id, -k); over--; cut = true; }
+    return cut;
   }
 
   add(id, n = 1, map = this.owned) {
@@ -30,6 +62,14 @@ class Tracker {
 
   // slots: 5 ids o null; hud: { gold, stage } de la misma captura, si se ha leido. Devuelve true si cambia algo
   update(slots, hud = null) {
+    if (selling(slots, this.shop)) slots = [null, null, null, null, null];
+    if (hud?.level) this.level = hud.level;
+    const gain = hud && this.gold != null && hud.stage === this.stage ? hud.gold - this.gold : 0;
+    const changed = this.read(slots, hud), sold = gain > 0 && this.sold(gain);
+    return this.fit() || changed || sold;
+  }
+
+  read(slots, hud) {
     const prev = this.shop, before = this.gold, sameRound = !hud?.stage || hud.stage === this.stage;
     this.shop = slots;
     if (hud) { this.gold = hud.gold; if (hud.stage) this.stage = hud.stage; }
@@ -75,6 +115,8 @@ class Tracker {
   }
 }
 
+const LOST = 120;   // lecturas (un minuto) que se aguanta el oro anterior
+
 // Filtra las lecturas sueltas malas del marcador
 class Board {
   constructor() { this.reset(); }
@@ -103,7 +145,10 @@ class Board {
     this.healthSeen = raw.health;
     // En el mismo nivel la experiencia no baja, y un salto raro de oro tiene que verse dos veces
     const xp = last?.level === raw.level && last.xp != null && (raw.xp == null || raw.xp < last.xp) ? last.xp : raw.xp;
-    const leap = last && (raw.gold > last.gold + 20 || raw.gold < last.gold - 30) && this.goldSeen !== raw.gold;
+    // A veces se pierde la primera cifra (79 -> 7): nadie gasta tanto de golpe sin subir experiencia
+    const lost = last && raw.gold < 10 && last.gold >= 25 && raw.level === last.level && xp === last.xp && (this.lost = (this.lost || 0) + 1) <= LOST;
+    if (!lost) this.lost = 0;
+    const leap = lost || (last && (raw.gold > last.gold + 20 || raw.gold < last.gold - 30) && this.goldSeen !== raw.gold);
     this.goldSeen = raw.gold;
     const bag = raw.bag.join();
     const hud = { ...raw, health, gold: leap ? last.gold : raw.gold, xp, streak: raw.streak ?? last?.streak ?? null, stage: raw.stage || last?.stage || null, bag: bag === this.bagSeen || !last ? raw.bag : last.bag };
