@@ -17,7 +17,9 @@ function offerMarks(k) {
   const best = Math.min(...cards.map(c => (c.length ? TIERS.indexOf(c[0].tier) : 99)));
   return cards.map((c, i) => {
     const at = live.offerAt?.[i];
-    if (!c.length || !at) return '';
+    if (!at) return '';
+    // OP.GG no lo lista: se dice, para que no parezca que no se ha leido
+    if (!c.length) return `<div class="amark" style="left:${at.x * innerWidth}px;top:${(at.y - at.size * 0.62) * innerWidth}px;font-size:${11 * k}px">Sin tier</div>`;
     const fit = c.map(a => live.helps[a.id]).find(n => n != null);
     return `<div class="amark ${TIERS.indexOf(c[0].tier) === best ? 'best' : ''}" style="left:${at.x * innerWidth}px;top:${(at.y - at.size * 0.62) * innerWidth}px;font-size:${11 * k}px">${c.map(a => tierTag(a.tier)).join(' o ')}${fit != null ? `<span>Encaja con ${esc(live.comps[fit].name)}</span>` : ''}</div>`;
   }).join('');
