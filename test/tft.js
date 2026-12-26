@@ -86,3 +86,11 @@ eq('fichas que van juntas', [synergy(many).lift('A', 'B') > 0, synergy(many).lif
 const wants = [{ buy: ['A'], units: [{ id: 'A', need: 3 }] }];
 eq('marcas segun la elite', [[0.1, 0.4], [0.6, 0.1]].map(b => cardMarks(['A', 'B'], new Map(), wants, b, { mark: 0.3, strong: 0.5 }).map(m => (m ? `${m.comp} ${m.strong}` : '-'))), [['-', 'null false'], ['0 true', '-']]);
 eq('lo que falta de tu camino se marca siempre', cardMarks(['A'], new Map(), wants, [0.1], { mark: 0.3, strong: 0.5, keep: true })[0]?.comp, 0);
+const mid = (...hp) => summary({ gameId: 2, statsBlock: { players: hp.map((health, k) => ({ PUUID: 'p' + (k + 1), ffaStanding: k + 1, health })) } }, ['p2', 'p2'], 0);
+eq('archivo escrito a mitad de partida', mid(90, 80, 0).playing, true);
+eq('sin vida: ha acabado', mid(90, 0, 0).place, 2);
+eq('ultimo en pie: ha acabado', mid(0, 30, 0).place, 2);
+const pair = ['A', 'B'].map(id => ({ id, name: id, avg: 4, traits: [], units: [{ id: id + 1, stars: 2, core: true, items: [] }] }));
+const first = (a, b, leader) => suggest({ decks: pair, owned: new Map([['A1', 1]]), odds: new Map([['A', a], ['B', b]]), leader })[0].id;
+eq('la composicion no cambia por poco', first(0.3, 0.5, 'A'), 'A');
+eq('cambia si otra es mas del doble de probable', first(0.2, 0.5, 'A'), 'B');

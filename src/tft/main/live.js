@@ -49,10 +49,13 @@ class LiveCoach extends EventEmitter {
     this.worker.on('error', e => { log(`lector de la tienda: ${e.message}`); this.worker = null; this.fail('El lector de la tienda se ha parado. Reinicia la app.'); });
     log(`lector listo: ${templates.length} campeones, ${augments.length} aumentos, tienda ${layout ? 'ya localizada' : 'por localizar'}`);
     this.timer = setInterval(() => this.tick().catch(e => { this.busy = false; log(`captura: ${e.message}`); }), EVERY);
-    // El juego escribe este archivo al terminar una partida: las fichas dejan de valer
-    if (this.eogFile) fs.watchFile(this.eogFile, { interval: 5000 }, (a, b) => { if (a.mtimeMs > b.mtimeMs) { this.reset(); this.emit('game-over'); } });
+    // El juego escribe este archivo al terminar una partida, y tambien a mitad: 'eog' lo mira y llama a gameOver si ha acabado
+    if (this.eogFile) fs.watchFile(this.eogFile, { interval: 5000 }, (a, b) => { if (a.mtimeMs > b.mtimeMs) this.emit('eog'); });
     this.push();
   }
+
+  // Partida terminada: las fichas dejan de valer
+  gameOver() { this.reset(); }
 
   stop() {
     clearInterval(this.timer);
@@ -172,7 +175,7 @@ class LiveCoach extends EventEmitter {
     const cost = id => this.data.champions.get(id)?.cost || 1, augment = id => this.tiers.augments.find(a => a.id === id);
     const hud = this.board.now, flex = owned.size && hud?.stage ? this.insight?.flex : null;
     const ctx = { hud, owned, shop: shop || [], cost, age: id => this.tracker.age(id) };
-    const comps = suggest({ decks: this.data.decks, owned, shop: shop || [], crafts, cost, picked: this.picked.map(augment).filter(Boolean), age: id => this.tracker.age(id), pinned: this.pinned, leader: this.leader, level: hud?.level, odds: flex?.routes(this.data.decks, ctx) });
+    const comps = suggest({ decks: this.data.decks, owned, shop: shop || [], crafts, cost, picked: this.picked.map(augment).filter(Boolean), age: id => this.tracker.age(id), pinned: this.pinned, leader: this.leader, level: hud?.level, odds: flex?.routes(this.data.decks, { ...ctx, shop: [] }) });   // sin la tienda: cambia con cada renovacion y haria bailar el camino
     this.leader = owned.size ? comps[0]?.id : null;
     const way = flex ? this.way(comps, hud, flex.turns(this.data.decks, ctx, comps)) : null;
     const buys = flex && shop ? shop.map(id => (id && cost(id) <= hud.gold ? flex.buy(id, { ...ctx, shop: shop.filter(Boolean), comps }) : 0)) : null;

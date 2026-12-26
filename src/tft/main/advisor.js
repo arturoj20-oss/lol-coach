@@ -3,6 +3,7 @@ const FIT_MAX = 6, GOLD = 12, REUSE = 1;   // tus fichas pesan mas cuanto mas or
 const START = 4;     // peso de los inicios que recomienda la guia
 const FIT = 3, STRENGTH = 0.8, SHOP = 0.35, ITEM = 0.3, MAX_ITEMS = 3, AUGMENT = 0.6, NEEDS = 1.2;
 const STAY = 0.25;   // ventaja de la que ya iba primera, para que no bailen con cada compra
+const SWITCH = Math.log(2);   // con lo aprendido de la elite, otra tiene que ser el doble de probable para quitarle el sitio
 const OLD = 8;       // rondas sin comprar mas copias: es probable que ya no la tengas
 const copies = stars => 3 ** (Math.max(1, stars) - 1);
 
@@ -71,7 +72,7 @@ function suggest({ decks, owned, shop = [], crafts = [], cost = () => 1, picked 
     const start = level ? START * Math.min(1, Math.max(0, (8 - level) / 3)) * opening(d, owned, cost, level) : 0;
     const score = start + (FIT + Math.min(FIT_MAX, total / GOLD)) * (fit + reuse * REUSE) + STRENGTH * (4.6 - (d.pro?.strength ?? d.avg)) + SHOP * buy.length + ITEM * Math.min(MAX_ITEMS, make.length) + AUGMENT * help - NEEDS * lacks.length + (d.id === leader ? STAY : 0);
     // Lo aprendido de la elite decide el camino; aumentos y requisitos lo corrigen
-    const p = odds?.get(d.id) ?? null, rank = p == null ? score : Math.log(p + 1e-6) + AUGMENT * help - NEEDS * lacks.length + (d.id === leader ? STAY / 3 : 0);
+    const p = odds?.get(d.id) ?? null, rank = p == null ? score : Math.log(p + 1e-6) + AUGMENT * help - NEEDS * lacks.length + (d.id === leader ? SWITCH : 0);
     return { id: d.id, name: d.name, odds: p, tier: d.tier, avg: d.avg, top4: d.top4, traits: d.traits, roll: d.roll, level: d.level, reroll: d.reroll, needs: d.needs || [], units, buy, make, fit, score: rank };
   }).sort((a, b) => (b.id === pinned) - (a.id === pinned) || b.score - a.score).slice(0, max);
 }

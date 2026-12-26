@@ -43,8 +43,12 @@ Coach en directo para Teamfight Tactics, dentro de LoL Coach (`src/tft`). Hasta 
 - Composición con la que acabaron, entre las tres sugeridas: 5 de 18 en 3-2, 9 de 19 en 4-2 y 16 de 18 en 5-1 (la primera, 14 de 18). El panel avisa de que es orientativa hasta entonces.
 - YouTube cortó las consultas (límite de peticiones y «demuestra que no eres un robot»): no saltárselo ni usar las cookies del usuario. Si se piden más vídeos, de uno en uno y despacio.
 
+- 26/12/2026, **primera partida real del usuario**: la tienda, los aumentos en español y el título de la ventana (`TFT`) se leen bien. Dos quejas, arregladas sin confirmar en partida:
+  - Las fichas se vaciaban a mitad: el juego también escribe `TFTEoGStats.json` durante la partida. Ahora solo cuenta si te has quedado sin vida o eres el último en pie (`summary` en `history.js`).
+  - La composición sugerida bailaba. Medido en 125 grabaciones: 18 cambios por partida; ahora unos 4, con el mismo acierto (3 puntos menos como mucho). La tienda ya no influye en el camino y otra composición tiene que ser el doble de probable (`SWITCH` en `advisor.js`).
+
 ## Pendiente
-- **Probarlo en una partida real**: título de la ventana y capturas del juego en español.
+- Confirmar en otra partida real los dos arreglos de arriba.
 - En las fases 2 y 3 la composición sigue sin poder saberse: el panel dice «Sigue abierto».
 - Más partidas en `decisions.json` y rehacerlo en cada parche.
 - El banco no se ve: las fichas vendidas hay que quitarlas a mano.

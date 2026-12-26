@@ -187,7 +187,7 @@ function start() {
   claude = new LocalClaude(path.join(dir, 'claude'));
   live = new LiveCoach({ data, tiers, insight, dir, capture, focused: () => enabled() && gameFocused(), decode, eogFile: EOG });
   live.on('change', s => { send('live', s); updateOverlay(s); });
-  live.on('game-over', () => { if (history.read()) send('history', games()); });
+  live.on('eog', () => { if (history.read()) { live.gameOver(); send('history', games()); } });
   createOverlay();
   createMarks();
   loadData();
