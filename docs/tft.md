@@ -48,6 +48,7 @@ Coach en directo para Teamfight Tactics, dentro de LoL Coach (`src/tft`). Hasta 
   - La composición sugerida bailaba. Medido en 125 grabaciones: 18 cambios por partida; ahora unos 4, con el mismo acierto (3 puntos menos como mucho). La tienda ya no influye en el camino y otra composición tiene que ser el doble de probable (`SWITCH` en `advisor.js`).
   - Las marcas de compra contradecían «ahorra» (en el 27-35 % de las tiendas). Ahora solo se marca lo que cabe sin perder interés o sin quedarse sin la experiencia (`afford`), y el panel lo dice. Con camino decidido no se marcan comodines dudosos. A cambio, se marcan menos cartas de las que compra la élite, que a veces sí baja un tramo de interés.
 - 26/12/2026, **barra de objetos** (petición del usuario): los 10 componentes arriba a la izquierda; al pulsar uno, los 10 objetos que se hacen con él, con tier, los que ya puedes fabricar y para qué ficha de tu composición. Se arrastra y se quita con una casilla de la pestaña TFT.
+- 26/12/2026, tras la 1.3.0 (**sin publicar**): en el overlay se perdían clics si se repintaba entre apretar y soltar el ratón (barra de objetos, pestañas, aumentos). Ahora actúa al apretar (`PRESS`), y la barra también se abre dejando el ratón encima. Los aumentos que OP.GG no lista salen como «Sin tier». La detección del aumento elegido acierta en torno al 74 % (252 de 340 ofertas grabadas): si falla, se marca a mano en el panel.
 
 ## Pendiente
 - Confirmar en otra partida real los dos arreglos de arriba.

@@ -34,7 +34,11 @@ const augIcon = a => `<img class="aug-ico" src="${esc(a.icon)}" alt="">`;
 const stars = n => '★'.repeat(n);
 const tierTag = t => `<span class="tier t-${esc(t)}">${esc(t || '–')}</span>`;
 
-document.addEventListener('click', e => {
+// En el overlay vale con apretar: se repinta a menudo y, si lo hace antes de soltar el raton, el clic se pierde
+const PRESS = document.body.classList.contains('ov') ? 'pointerdown' : 'click';
+
+document.addEventListener(PRESS, e => {
+  if (e.button) return;
   const t = e.target.closest('[data-act="add"], [data-act="remove"], [data-act="reset"]');
   if (t) window.api.action(t.dataset.act, { id: t.dataset.id });
 });

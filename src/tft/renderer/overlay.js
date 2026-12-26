@@ -101,7 +101,8 @@ function items() {
     <h3>Tus componentes <small>se leen solos; clic añade, clic derecho quita</small></h3><div class="units">${parts.map(p => `<button type="button" class="part ${live.parts[p.id] ? 'have' : ''}" data-part="${esc(p.id)}" title="${esc(p.name)}">${item(p.id)}${live.parts[p.id] ? `<b>${live.parts[p.id]}</b>` : ''}</button>`).join('')}</div>`;
 }
 
-document.addEventListener('click', e => {
+document.addEventListener(PRESS, e => {
+  if (e.button) return;
   const t = e.target.closest('[data-tab], [data-rarity], [data-part], [data-pick], [data-pin], [data-ui], [data-scale]');
   if (!t) return;
   const d = t.dataset;

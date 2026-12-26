@@ -1,5 +1,7 @@
-// Barra de componentes, arriba a la izquierda. Al pulsar uno salen los objetos que se hacen con el
-let live = null, open = null, ui = { scale: 1 };
+// Barra de componentes, arriba a la izquierda. Al pulsar uno, o dejar el raton encima, salen los objetos que se hacen
+// con el. Pulsado se queda abierto; con el raton, se cierra al salir de la barra
+const DWELL = 300, LEAVE = 400;
+let live = null, open = null, pinned = null, closed = null, timer = null, ui = { scale: 1 };
 
 // Orden fijo, para encontrarlos siempre en el mismo sitio
 const ORDER = ['BFSword', 'RecurveBow', 'NeedlesslyLargeRod', 'TearOfTheGoddess', 'ChainVest', 'NegatronCloak', 'GiantsBelt', 'SparringGloves', 'Spatula', 'FryingPan'];
@@ -24,12 +26,22 @@ function paint() {
     ${open ? `<div class="made"><p><strong>${esc(Data.items[open]?.name || '')}</strong> con...</p><div>${list.map(r => `<div class="rec ${r.ready ? 'ready' : ''}">${item(r.other)}<i>→</i>${item(r.id)}${tierTag(r.tier)}<span>${esc(r.name)}</span>${r.user ? unit(r.user.id, { tip: `Para ${Data.name(r.user.id)}, en ${live.comps[0].name}` }) : ''}</div>`).join('')}</div>${list.some(r => r.ready) ? '<p class="muted">Con borde verde, los que ya puedes hacer</p>' : ''}</div>` : ''}`;
 }
 
-document.addEventListener('click', e => {
+function show(id) { clearTimeout(timer); if (id !== open) { open = id; paint(); } }
+
+document.addEventListener(PRESS, e => {
   const b = e.target.closest('[data-open]');
-  if (!b) return;
-  open = open === b.dataset.open ? null : b.dataset.open;
-  paint();
+  if (!b || e.button) return;
+  pinned = pinned === b.dataset.open ? null : b.dataset.open;
+  closed = pinned ? null : b.dataset.open;   // recien cerrado: no se reabre mientras el raton siga encima
+  show(pinned);
 });
+document.addEventListener('pointerover', e => {
+  clearTimeout(timer);
+  const id = e.target.closest('[data-open]')?.dataset.open;
+  if (id !== closed) closed = null;
+  if (id && !closed && !pinned && id !== open) timer = setTimeout(show, DWELL, id);
+});
+document.documentElement.addEventListener('pointerleave', () => { clearTimeout(timer); closed = null; if (!pinned) timer = setTimeout(show, LEAVE, null); });
 window.api.on('data', d => { Data.set(d); paint(); });
 let key = '';
 window.api.on('live', s => {
