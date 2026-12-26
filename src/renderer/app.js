@@ -114,6 +114,12 @@ const App = {
       '<b>Baneo automático</b>: actívalo en Inicio y la app baneará el mejor campeón para cada selección, según tu campeón, tu historial, tu equipo y el meta. Tienes 10 segundos para marcar otro.',
       '<b>Decoración de Navidad</b> hasta el 28 de febrero. Se quita en Ajustes › General.',
     ],
+    '1.3.1': [
+      '<b>TFT</b>: la partida se guarda con su puesto y sus fichas al terminar.',
+      '<b>TFT</b>: el overlay responde siempre a los clics, y la barra de objetos también se abre dejando el ratón encima.',
+      '<b>TFT</b>: más aumentos con su tier, y se enseñan aunque no se reconozca una de las tres cartas.',
+      'Nueva casilla en la pestaña TFT para guardar en tu equipo lo que lee y aconseja en cada partida (apagada por defecto).',
+    ],
     '1.3.0': [
       '<b>Teamfight Tactics</b> (en pruebas y apagado): actívalo en <b>Ajustes › General</b> y saldrá el selector <b>LoL | TFT</b> arriba.',
       'Incluye composiciones, tier lists, historial y un coach en directo que mira tu tienda, además de una barra con las recetas de los objetos.',

@@ -10,7 +10,7 @@
 - `insight.js`: `Insight` junta lo de Challenger: `pro.js` (`ProDb`, tableros finales), `guides.js` (`Guides`, guías por fase) y `pro/decisions.json`. `deckStats` cruza tableros y composiciones.
 - `advisor.js`: `suggest`, `cardMarks` (marcas de la tienda), `afford` (las que caben sin contradecir el consejo de oro), `craftable`, `closest`, `augmentFit`. `plan.js`: `plan` (consejo de oro y nivel, con su motivo), `agree` (lo contrasta con el modelo) y `ODDS`.
 - `tiers.js`: `Tiers` (páginas de OP.GG, `link` lo une a composiciones y aumentos), `rank`, `mentions`. `data.js`: `TftData` (Data Dragon e imágenes). `opgg.js`: servidor MCP de OP.GG.
-- `history.js`: `History`. `review.js`: análisis con Claude. Conector: `src/main/localclaude.js`. `game.js`: TFT en primer plano. `log.js`.
+- `history.js`: `History`. `journal.js`: `Journal`, diario opcional de lo leído y aconsejado (`diario\AAAA-MM-DD.txt`). `review.js`: análisis con Claude. Conector: `src/main/localclaude.js`. `game.js`: TFT en primer plano. `log.js`.
 ## `src/tft/renderer`
 - `common.js` (datos, iconos, tiers), `app.js` (`TABS`, `RENDER`), `app.css`; los tokens son los de `src/renderer/theme.css`. Overlay: `overlay.js` (panel), `marks.js` (marcas sobre las cartas), `items.js` (barra de componentes y recetas; ventana en `createBar`), `overlay.css`; ventanas, posición y atajos en `index.js` (`place`, `createMarks`, `SHORTCUTS`).
 ## `test`

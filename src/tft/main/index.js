@@ -10,6 +10,7 @@ const { LiveCoach } = require('./live');
 const { Tiers } = require('./tiers');
 const { Insight } = require('./insight');
 const { History } = require('./history');
+const { Journal } = require('./journal');
 const { LocalClaude } = require('../../main/localclaude');
 const { review } = require('./review');
 const { gameFocused } = require('./game');
@@ -22,7 +23,7 @@ const DECKS_EVERY = 3 * 3600 * 1000;
 const GAME_EVERY = 3000;   // ms entre miradas a si el juego esta abierto, mientras no ha arrancado
 
 let frame = null, overlay = null, marks = null, bar = null, hidden = false, moving = false, exiting = false, demo = null, watch = null, getTheme = () => 'dark', enabled = () => false;
-let data = null, insight = null, learning = false, tiers = null, live = null, history = null, claude = null, dir = null, loadError = null;
+let data = null, insight = null, learning = false, tiers = null, live = null, history = null, journal = null, keepJournal = false, claude = null, dir = null, loadError = null;
 
 // frame: el marco de la pestaña TFT; webContents.send solo llega al marco principal, que es el de LoL
 const toTab = (channel, d) => { try { if (frame && !frame.isDestroyed()) frame.send(`tft:${channel}`, d); } catch { frame = null; } };
@@ -162,6 +163,7 @@ const ACTIONS = {
     history.save();
     send('history', games());
   },
+  journal: ({ on }) => { keepJournal = !!on; savePrefs({ journal: keepJournal }); },
   overlay: ({ on }) => { savePrefs({ showOverlay: !!on }); updateOverlay(live.state); },
   // Overlay a la vista 20 s fuera de la partida, para colocarlo
   test: () => { clearTimeout(demo); demo = setTimeout(() => { demo = null; updateOverlay(live.state); }, 20000); updateOverlay(live.state); },
@@ -211,7 +213,9 @@ function start() {
   history.read();
   claude = new LocalClaude(path.join(dir, 'claude'));
   live = new LiveCoach({ data, tiers, insight, dir, capture, focused: () => enabled() && gameFocused(), decode, eogFile: EOG });
-  live.on('change', s => { send('live', s); updateOverlay(s); });
+  journal = new Journal(dir, id => data.champions.get(id)?.name || data.augments.get(id)?.name || id);
+  keepJournal = readPrefs().journal === true;
+  live.on('change', s => { send('live', s); updateOverlay(s); if (keepJournal) journal.add(s); });
   live.on('eog', () => { if (history.read()) { live.gameOver(); send('history', games()); } });
   createOverlay();
   createMarks();
@@ -229,7 +233,7 @@ function init({ theme, on }) {
     start();
     if (!live) throw new Error('TFT está desactivado en Ajustes');
     if (e.senderFrame?.parent) frame = e.senderFrame;
-    return { data: snapshot(), history: games(), live: live.state, showOverlay: readPrefs().showOverlay !== false, showItems: readPrefs().showItems !== false, theme: getTheme(), ui: { scale: uiScale() } };
+    return { data: snapshot(), history: games(), live: live.state, showOverlay: readPrefs().showOverlay !== false, showItems: readPrefs().showItems !== false, journal: keepJournal, theme: getTheme(), ui: { scale: uiScale() } };
   });
   ipcMain.handle('tft:action', (_, name, args) => { if (live && Object.hasOwn(ACTIONS, name)) return ACTIONS[name](args || {}); });
   watch = setInterval(() => { if (enabled() && gameFocused()) start(); }, GAME_EVERY);
