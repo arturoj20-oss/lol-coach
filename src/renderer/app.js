@@ -114,6 +114,11 @@ const App = {
       '<b>Baneo automático</b>: actívalo en Inicio y la app baneará el mejor campeón para cada selección, según tu campeón, tu historial, tu equipo y el meta. Tienes 10 segundos para marcar otro.',
       '<b>Decoración de Navidad</b> hasta el 28 de febrero. Se quita en Ajustes › General.',
     ],
+    '1.3.0': [
+      '<b>Teamfight Tactics</b> (en pruebas y apagado): actívalo en <b>Ajustes › General</b> y saldrá el selector <b>LoL | TFT</b> arriba.',
+      'Incluye composiciones, tier lists, historial y un coach en directo que mira tu tienda, además de una barra con las recetas de los objetos.',
+      'Antes de activarlo: Riot <b>no permite</b> que una app dé consejos según tu partida de TFT y podría sancionar tu cuenta. Es decisión de cada uno.',
+    ],
   },
 
   whatsNew() {

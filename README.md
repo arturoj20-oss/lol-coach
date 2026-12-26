@@ -15,6 +15,11 @@ Asistente personal para League of Legends (uso propio, cuenta Artiloked#EUW).
 Solo usa APIs oficiales: la del cliente (LCU), la de partida en directo (Live Client Data), la de Riot
 y los datos públicos de OP.GG y Data Dragon. No lee la memoria del juego ni muestra información oculta.
 
+## Teamfight Tactics (opcional, apagado por defecto)
+
+Se activa en Ajustes › General. Composiciones, tier lists, historial y un coach en directo que solo mira la imagen de tu pantalla.
+Riot no permite que una app dé sugerencias según tu partida de TFT: usarlo es bajo tu responsabilidad.
+
 ## Uso
 
 - Descarga: el instalador está en [Releases](https://github.com/arturoj20-oss/lol-coach/releases/latest). Cada uno pone sus propias claves (Riot y, si quiere, Anthropic) en Ajustes.
