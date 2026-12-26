@@ -8,6 +8,7 @@ const { initLog, log } = require('./log');
 const { initOpgg } = require('./opgg');
 const { TabWatcher, gameFocused } = require('./keys');
 const { initUpdater, consumeShowMark } = require('./updater');
+const tft = require('../tft/main');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const CHANNELS = ['state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'otp', 'training', 'draftCoach'];
@@ -54,7 +55,8 @@ function createWindow(icon) {
     title: 'LoL Coach',
     // Fondo antes de pintar la interfaz, segun el tema guardado (evita un destello)
     backgroundColor: isDarkTheme() ? '#15181e' : '#f4f1ea',
-    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+    // El puente tambien hace falta en el marco de la pestaña TFT
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegrationInSubFrames: true },
   });
   win.loadFile(path.join(RENDERER, 'index.html'));
   // Los enlaces externos se abren en el navegador
@@ -155,6 +157,7 @@ function cleanConfig(patch) {
   if ('csTarget' in patch) clean.csTarget = num(patch.csTarget, 1, 12, 0.5);
   if ('role' in patch && ['', 'top', 'jungle', 'mid', 'adc', 'support'].includes(patch.role)) clean.role = patch.role;
   if ('ai' in patch && ['local', 'api'].includes(patch.ai)) clean.ai = patch.ai;
+  if ('mode' in patch && ['lol', 'tft'].includes(patch.mode)) clean.mode = patch.mode;
   if ('theme' in patch && ['dark', 'light', 'system'].includes(patch.theme)) clean.theme = patch.theme;
   // Ultima version cuyas novedades ya se vieron (aviso de una sola vez tras actualizar)
   if ('seenVersion' in patch && /^\d+\.\d+\.\d+$/.test(patch.seenVersion)) clean.seenVersion = patch.seenVersion;
@@ -205,6 +208,7 @@ function setupIpc() {
     config.set(clean);
     if ('startWithWindows' in clean) applyStartWithWindows(clean.startWithWindows);
     send('config', config.get());
+    if ('theme' in clean) tft.setTheme();
     if ('ban' in clean) companion.chosenBan(clean.ban);   // null: quitado
     if ('pick' in clean || 'role' in clean) companion.refreshRecs();
     if (clean.overlay) updateOverlay(companion.live.state);
@@ -250,6 +254,9 @@ async function start() {
   createWindow(icon);
   createOverlay();
   setupIpc();
+  tft.init({ theme: () => (isDarkTheme() ? 'dark' : 'light') });
+  nativeTheme.on('updated', tft.setTheme);
+  companion.on('tft', tft.start);
 
   for (const channel of CHANNELS) companion.on(channel, data => send(channel, data));
   companion.on('live', live => { if (!live?.active) captured = false; if (!overlayTest) updateOverlay(live); });
@@ -297,7 +304,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => { if (win) showWindow(true); });
   app.whenReady().then(start);
-  app.on('before-quit', () => { exiting = true; tab.stop(); companion?.stop(); });
+  app.on('before-quit', () => { exiting = true; tab.stop(); tft.stop(); companion?.stop(); });
   // Seguir en la bandeja aunque no haya ventanas
   app.on('window-all-closed', () => { });
 }

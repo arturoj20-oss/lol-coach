@@ -56,6 +56,7 @@ const App = {
     // Sin vista de partida (decision del usuario: esa informacion ya se ve en el juego y en el overlay)
     if (phase === 'ChampSelect') this.go('select');
     else this.go('home');
+    this.setMode(snap.config?.mode === 'tft' && phase !== 'ChampSelect' ? 'tft' : 'lol', false);
 
     this.paintTopbar();
     this.whatsNew();
@@ -169,7 +170,8 @@ const App = {
   autoNavigate(channel, data) {
     if (channel === 'state' && data.phase !== this.lastPhase) {
       this.lastPhase = data.phase;
-      if (data.phase === 'ChampSelect') this.go('select');
+      // La seleccion es de LoL: se enseña aunque estuvieras en TFT
+      if (data.phase === 'ChampSelect') { this.go('select'); if (this.mode === 'tft') this.setMode('lol', false); }
     }
     if (channel === 'postgame' && data.analysis && data.analysis.matchId !== this.lastPostgameId) {
       this.lastPostgameId = data.analysis.matchId;
@@ -177,6 +179,21 @@ const App = {
       this.views.history?.openMatch?.(data.analysis.matchId, data.analysis);
       this.newPostgame = this.current !== 'history';
     }
+  },
+
+  // Juego de la ventana: LoL (las vistas de siempre) o TFT (un marco con su propia interfaz, src/tft/renderer)
+  setMode(mode, save = true) {
+    this.mode = mode;
+    const tft = mode === 'tft', frame = $('#tftFrame');
+    if (tft && !frame.getAttribute('src')) frame.src = '../tft/renderer/index.html';
+    frame.hidden = !tft;
+    $('#views').hidden = tft;
+    $('.tabs').hidden = tft;
+    $$('.game-seg button').forEach(b => { b.classList.toggle('on', b.dataset.game === mode); b.setAttribute('aria-pressed', b.dataset.game === mode); });
+    Tip.hide();
+    // Con las vistas ocultas los indicadores no tenian tamano
+    if (!tft) { this.moveTabInd(false); Seg.syncAll($('#views')); }
+    if (save) window.api.setConfig({ mode });
   },
 
   go(id) {
@@ -221,6 +238,7 @@ const App = {
   buildTopbar() {
     setHtml($('#topbar'), html`
       <div class="brand">${raw(SVG.logo)}<span>LoL Coach</span></div>
+      <div class="seg game-seg" role="group" aria-label="Juego"><button type="button" class="on" data-game="lol">LoL</button><button type="button" data-game="tft">TFT</button></div>
       <nav class="tabs" role="tablist" aria-label="Secciones">
         ${VIEWS.map((v, i) => html`<button class="tab" role="tab" data-view="${v.id}" aria-controls="view-${v.id}" data-tip="${v.label} · Ctrl+${i + 1}"><span>${v.label}</span><i class="tab-dot"></i></button>`)}
         <span class="tab-ind no-anim" aria-hidden="true"></span>
@@ -234,11 +252,13 @@ const App = {
     $('#topbar').addEventListener('click', e => {
       const tab = e.target.closest('.tab');
       if (tab) return this.go(tab.dataset.view);
+      const game = e.target.closest('[data-game]');
+      if (game) return this.setMode(game.dataset.game);
       const w = e.target.closest('[data-win]');
       if (w) window.api.window(w.dataset.win);
     });
     document.addEventListener('keydown', e => {
-      if (e.ctrlKey && !e.altKey && e.key >= '1' && e.key <= String(VIEWS.length)) { e.preventDefault(); this.go(VIEWS[+e.key - 1].id); }
+      if (e.ctrlKey && !e.altKey && e.key >= '1' && e.key <= String(VIEWS.length) && this.mode !== 'tft') { e.preventDefault(); this.go(VIEWS[+e.key - 1].id); }
     });
     // Flechas izquierda/derecha entre pestañas (patron tablist)
     $('.tabs').addEventListener('keydown', e => {

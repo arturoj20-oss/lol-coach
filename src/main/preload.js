@@ -5,7 +5,13 @@ const { contextBridge, ipcRenderer } = require('electron');
 // 'tab': true/false mientras se mantiene Tab en el juego (solo lo usa el overlay)
 const CHANNELS = ['config', 'state', 'champions', 'recs', 'draft', 'scouting', 'live', 'profile', 'postgame', 'tab', 'otp', 'training', 'draftCoach'];
 
-contextBridge.exposeInMainWorld('api', {
+// La pestaña TFT es un marco dentro de la ventana y tiene su propio contrato (el de src/tft/main/preload.js)
+if (location.pathname.includes('/tft/renderer/')) contextBridge.exposeInMainWorld('api', {
+  init: () => ipcRenderer.invoke('tft:init'),
+  action: (name, args) => ipcRenderer.invoke('tft:action', name, args),
+  on: (channel, fn) => { if (['live', 'data', 'history', 'ui', 'theme'].includes(channel)) ipcRenderer.on(`tft:${channel}`, (_e, d) => fn(d)); },
+});
+else contextBridge.exposeInMainWorld('api', {
   init: () => ipcRenderer.invoke('init'),
   on: (channel, fn) => {
     if (!CHANNELS.includes(channel)) console.error(`preload: canal sin declarar: ${channel}`);

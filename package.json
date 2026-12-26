@@ -9,6 +9,7 @@
   "scripts": {
     "start": "electron .",
     "check": "node scripts/check-ui.js",
+    "test": "node test/tft.js",
     "dist": "electron-builder --win nsis --publish never",
     "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1",
     "export-mains": "node scripts/export-mains.js",

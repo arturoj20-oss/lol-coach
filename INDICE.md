@@ -81,3 +81,6 @@ Contrato completo entre interfaz y proceso principal: `docs/ui-contract.md`. Dis
 
 ## Otros
 `docs/ui-contract.md`, `docs/design.md`, `docs/contexto-historico.md` (contexto largo antiguo), `README.md`, `package.json` (electron-builder/NSIS; `npm run export-mains`), `build/icon.png`, `scripts/check-ui.js` (`npm run check`: canales y acciones entre interfaz, `preload.js`, `companion.js` y simulador), `scripts/export-mains.js`, `scripts/mains-worker.js` (programa de fondo de mains; `otp.js`: `isWorker`, `heartbeat`, `workerAlive`, `writeFocus`/`readFocus`, `reloadChanged`, `complete`), `scripts/mains-worker-task.ps1` (instalar, quitar y estado en el inicio de Windows), `data/mains/` (datos de mains que lleva el instalador).
+
+## Pestaña TFT
+`src/tft` (proceso e interfaz), `test/tft.js`, `tools/tft`. Índice: `docs/tft-indice.md`; contexto: `docs/tft.md`. Se une a LoL Coach en `App.setMode` (`app.js`), el marco `#tftFrame` (`index.html`), `preload.js`, `tft.init` (`main.js`) y `Companion.isTft`.

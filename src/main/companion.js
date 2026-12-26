@@ -215,6 +215,7 @@ class Companion extends EventEmitter {
       if (phase === 'Lobby') {
         const l = await this.lcu.request('GET', '/lol-lobby/v2/lobby').catch(() => null);
         const qid = l?.gameConfig?.queueId;
+        if (l?.gameConfig?.gameMode === 'TFT') this.emit('tft');   // que el coach de TFT vaya cargando
         lobby.isLeader = !!l?.localMember?.isLeader;
         lobby.canSearch = !!(lobby.isLeader && l?.canStartActivity);
         lobby.queueId = qid ?? null;
@@ -408,6 +409,8 @@ class Companion extends EventEmitter {
     if (phase === 'ChampSelect') { this.draftCoach.reset(); this.draft.start(); }
     else if (prev === 'ChampSelect') { this.draftCoach.reset(); this.draft.stop(); }
 
+    // En TFT no hay nada que leer de la partida de LoL (ni overlay, ni scouting, ni analisis)
+    if (IN_GAME.includes(phase) && !this.inGame && await this.isTft()) return this.emit('tft');
     if (IN_GAME.includes(phase) && !this.inGame) {
       this.inGame = true;
       this.matchBefore = this.profile.latestMatchId();
@@ -424,6 +427,11 @@ class Companion extends EventEmitter {
       this.refreshRecs();
       this.profile.afterGame(this.matchBefore, this.gameSince);
     }
+  }
+
+  async isTft() {
+    const s = await this.lcu.request('GET', '/lol-gameflow/v1/session').catch(() => null);
+    return (s?.gameData?.queue?.gameMode || s?.map?.gameMode) === 'TFT';
   }
 
   async tick() {

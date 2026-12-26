@@ -76,6 +76,7 @@
     csTarget: 7, csAuto: true,
     ai: 'local',
     xmas: true,
+    mode: 'lol',
     theme: 'dark',
   };
 

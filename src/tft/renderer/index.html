@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://ddragon.leagueoflegends.com https://c-tft-api.op.gg">
+  <title>TFT Coach</title>
+  <link rel="stylesheet" href="../../renderer/theme.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="app">
+  <aside id="side"></aside>
+  <main>
+    <nav class="tabs"><button type="button" data-tab="comps">Composiciones</button><button type="button" data-tab="augments">Aumentos</button><button type="button" data-tab="items">Objetos</button><button type="button" data-tab="champs">Campeones</button><button type="button" data-tab="traits">Rasgos</button><button type="button" data-tab="history">Historial</button></nav>
+    <p id="err" role="alert"></p>
+    <div class="bar"><h1 id="title"></h1><input id="q" class="input" type="search" aria-label="Buscar"><span class="muted" id="src"></span></div>
+    <div id="view"></div>
+  </main>
+  <script src="common.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
