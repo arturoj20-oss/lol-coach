@@ -114,6 +114,10 @@ const App = {
       '<b>Baneo automático</b>: actívalo en Inicio y la app baneará el mejor campeón para cada selección, según tu campeón, tu historial, tu equipo y el meta. Tienes 10 segundos para marcar otro.',
       '<b>Decoración de Navidad</b> hasta el 28 de febrero. Se quita en Ajustes › General.',
     ],
+    '1.3.3': [
+      '<b>Próxima selección</b> en grande, en el centro de <b>Inicio</b>: tu campeón y tu baneo, con tus más jugados a un clic.',
+      'Tú decides qué hace la app: <b>solo preseleccionar</b> tu campeón o también bloquearlo, y <b>solo seleccionar</b> el baneo o también bloquearlo.',
+    ],
     '1.3.2': [
       '<b>TFT</b>: las fichas que vendes se descuentan solas de tu lista.',
       '<b>TFT</b>: con 60 o más de oro ya no aconseja ahorrar, y al final de la partida te dice que renueves.',
