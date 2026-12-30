@@ -89,6 +89,7 @@ poner encima cada 2 s sin quitar el foco al juego.
   pick: { id, name } | null, autoLock: false,
   ban: { id, name } | null,
   banLists: { jungle: [{ id, name }] },                  // baneos por linea, hasta 5 y en orden; van antes que ban
+  banLock: true,                                         // confirmar el baneo; false = solo marcarlo
   autoBan: false,                                        // banear solo el mejor de recs.best; ban y banLists quedan de reserva
   xmas: true,                                            // decoracion de Navidad, mientras dure la temporada
   role: '',                                              // '' auto | top | jungle | mid | adc | support

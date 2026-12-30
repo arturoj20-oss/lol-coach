@@ -24,6 +24,7 @@ class ChampSelect {
     this.bannedAction = null;
     this.manualBan = null;            // baneo elegido en la app durante esta seleccion: va antes que la lista
     this.auto = null;                 // baneo automatico en curso: { action, at, first, marked }
+    this.mark = null;                 // baneo solo marcado (banLock desactivado): { action, at, first, ids, tries }
     this.confirm = {};
     this.lastTimerPhase = null;
     this.pickStatus = null;
@@ -89,7 +90,7 @@ class ChampSelect {
       }
     }
     // Baneado a mano (o acabado el tiempo) antes de confirmar: fuera el aviso
-    if (!ban && this.auto && !this.confirm.ban) { this.auto = null; this.banStatus = null; }
+    if (!ban && (this.auto || this.mark) && !this.confirm.ban) { this.auto = null; this.mark = null; this.banStatus = null; }
     const pick = mine.find(a => a.type === 'pick');
     if (pick) {
       try { await this.doPick(pick, position); } catch (e) {
@@ -176,15 +177,40 @@ class ChampSelect {
     return false;
   }
 
-  // Banea en nuestro turno el primero de la lista que este libre
+  // Solo marcar el baneo, sin confirmarlo. Se revisa cada segundo: si un companero lo banea o lo quiere,
+  // options trae otro y se cambia. Si marcas uno a mano, no se toca mas
+  async markBan(a, ban) {
+    const job = this.mark;
+    if (a.championId > 0 && a.championId !== job.first && !job.ids.has(a.championId)) {
+      this.bannedAction = a.id;
+      log(`baneo: cambiado a mano a ${a.championId}`);
+      return 'Baneo cambiado a mano: confírmalo tú';
+    }
+    if (a.championId === ban.id) return `${ban.name} marcado para banear: confírmalo tú`;
+    if (job.tries >= 30) { this.bannedAction = a.id; return `No se pudo marcar a ${ban.name}`; }
+    job.tries++;
+    if (!job.ids.has(ban.id)) log(`ban accion=${a.id} campeon=${a.championId} -> solo marcar ${ban.id}`);
+    job.ids.add(ban.id);
+    await this.lcu.request('PATCH', `/lol-champ-select/v1/session/actions/${a.id}`, { championId: ban.id });
+    return `Marcando a ${ban.name} para banear...`;
+  }
+
+  // Banea en nuestro turno el primero de la lista que este libre (o solo lo marca, sin banLock)
   async doBan(session, a, all, position = '') {
     if (!a.isInProgress || this.bannedAction === a.id) return;
     let options = this.banOptions(position);
+    // Un baneo que ya se esta confirmando se termina aunque se cambie la opcion
+    const onlyMark = this.config.get().banLock === false && !this.confirm.ban;
+    if (onlyMark && this.mark?.action !== a.id) {
+      this.mark = { action: a.id, at: Date.now(), first: a.championId, ids: new Set(this.auto?.marked), tries: 0 };
+    }
     // Lo que elijas en la app durante la seleccion va antes que el automatico. Sin posiciones (a ciegas,
     // Arena, personalizadas) no hay analisis: valen las listas
     if (this.config.get().autoBan && position && !this.manualBan && !this.confirm.ban) {
       const best = this.bestFree(session, all, position);
-      if (!await this.autoBanReady(session, a, best)) return;
+      if (onlyMark) {
+        if (!best && Date.now() - this.mark.at < BAN_DATA_WAIT) { this.banStatus = 'Baneo automático: analizando la selección...'; return; }
+      } else if (!await this.autoBanReady(session, a, best)) return;
       if (best) options = [best, ...options];
       if (!options.length) this.banStatus = 'Baneo automático: sin datos, elige tú el baneo';
     }
@@ -211,6 +237,7 @@ class ChampSelect {
         return;
       }
     }
+    if (onlyMark) { this.banStatus = await this.markBan(a, ban); return; }
     const msg = await this.stepConfirm('ban', a, ban.id, ban.name, 'Baneando', 'banear');
     if (msg) this.banStatus = msg;
   }

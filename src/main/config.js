@@ -8,6 +8,7 @@ const DEFAULTS = {
   pick: null,          // { id, name }
   autoLock: false,
   ban: null,           // { id, name }
+  banLock: true,       // confirmar el baneo; false = solo marcarlo y lo confirmas tu
   autoBan: false,      // banear solo el mejor campeon para la seleccion en curso (bans.js); las listas quedan de reserva
   banLists: {},        // baneos por linea, en orden: { jungle: [{ id, name }] }. Van antes que `ban`
   role: '',            // '' = automatico, o top / jungle / mid / adc / support

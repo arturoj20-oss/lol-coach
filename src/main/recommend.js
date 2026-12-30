@@ -114,9 +114,9 @@ class Recommender extends EventEmitter {
   }
 
   // Mejores baneos de la seleccion (BanAdvisor); null = sin fila. target: el que va a banear la app sola
-  setBest(items, target = null) {
+  setBest(items, target = null, lock = true) {
     if (!items && !this.rows.best) return;
-    this.rows.best = items && { title: `Mejor baneo ahora${target ? ' (la app baneará el marcado)' : ''}:`, items, target, empty: 'Todos los recomendados están cogidos' };
+    this.rows.best = items && { title: `Mejor baneo ahora${target ? lock ? ' (la app baneará el marcado)' : ' (la app lo marca y tú confirmas)' : ''}:`, items, target, empty: 'Todos los recomendados están cogidos' };
     this.emit('change', this.rows);
   }
 

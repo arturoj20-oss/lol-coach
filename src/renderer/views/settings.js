@@ -53,8 +53,9 @@ App.register('settings', {
             <p class="muted small set-hint">Hasta 5 por línea, en orden. Se banea el primero que esté libre y que no quiera un compañero; si no queda ninguno, el de «Banear». Clic en un campeón para ponerlo el primero.</p>
             ${BAN_ROLES.map(r => html`<div class="ban-row"><span class="ban-role">${roleName(r)}</span><div class="ban-chips" data-ban-role="${r}"></div><div data-ban-add="${r}"></div></div>`)}</div>
           <label class="check"><input type="checkbox" data-k="autoLock"><span>Bloquear el campeón automáticamente</span></label>
-          <label class="check"><input type="checkbox" data-k="autoBan"><span>Banear automáticamente el mejor campeón para cada selección</span></label>
-          <p class="muted small set-hint">Tiene en cuenta tu campeón y tu historial con él, los campeones de tu equipo y el meta. Lo marca al empezar tu turno y lo confirma a los 10 segundos. Si marcas otro en el cliente, no toca nada; si eliges otro en la app, banea ese. Los de arriba quedan de reserva por si faltan datos.</p>
+          <label class="check"><input type="checkbox" data-k="banLock"><span>Bloquear el baneo automáticamente</span></label>
+          <label class="check"><input type="checkbox" data-k="autoBan"><span>Elegir automáticamente el mejor baneo para cada selección</span></label>
+          <p class="muted small set-hint">Tiene en cuenta tu campeón y tu historial con él, los campeones de tu equipo y el meta. Lo marca al empezar tu turno y, si el baneo se bloquea solo, lo confirma a los 10 segundos. Si marcas otro en el cliente, no toca nada; si eliges otro en la app, banea ese. Los de arriba quedan de reserva por si faltan datos.</p>
           <div class="field"><span class="label">Rol para las recomendaciones</span>
             <div class="seg role-seg" role="group" aria-label="Rol">${roles.map(r => html`<button type="button" data-role="${r}">${r ? roleName(r) : 'Auto'}</button>`)}</div></div>
           <div class="field"><span class="label">Importar al bloquear</span>

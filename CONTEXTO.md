@@ -1,6 +1,6 @@
 # LoL Coach: contexto (versión corta)
 
-Actualizado: 23/12/2026. El detalle antiguo, con fórmulas y la historia completa, está en `docs/contexto-historico.md`. Léelo solo si hace falta.
+Actualizado: 30/12/2026. El detalle antiguo, con fórmulas y la historia completa, está en `docs/contexto-historico.md`. Léelo solo si hace falta.
 
 ## Usuario y entorno
 - Uso **personal**. Cuenta Artiloked#EUW, Esmeralda, jungla (Shaco, Shyvana). Responder en **español de España**. Comentarios del código en español, breves y sin acentos en `src/main`.
@@ -209,3 +209,6 @@ Fuentes de datos: LCU, Live Client Data (`127.0.0.1:2999`), Riot API, MCP públi
 - 24/12, **decoración de Navidad** (petición del usuario), **publicada en la v1.2.22**: nieve tenue, luces bajo la barra y gorro en el logo (`xmas.js`, `xmas.css`). Casilla `xmas` en Ajustes › General, activada por defecto. Pidió «hasta el 31 de febrero»: termina el 28/02/2027 (`Xmas.END`) y desaparece sola. Solo se anima con la ventana en primer plano.
 - **Revisar con el parche 27.1** (previsto hacia el 07/01/2027): tiempos de campamentos y objetivos (`objectives.js`) y si la primera limpieza sigue leyéndose igual (`jungle.js`).
 - 26/12, **pestaña TFT** (petición del usuario), **publicada en la v1.3.0** (26/12, a petición del usuario) y fusionada con `main`: selector «LoL | TFT» en la barra superior (`config.mode`), con el coach de TFT que era una app aparte. Contexto propio en `docs/tft.md`. Solo carga al hacer falta (unos 390 MB más con ella abierta en la prueba). En una partida de TFT ya no arrancan el overlay, el scouting ni el análisis de LoL (`Companion.isTft`). **v1.3.1** (26/12): arreglos tras dos partidas reales y diario opcional. **v1.3.2** (26/12): fichas vendidas, oro mal leído y consejo con oro de sobra, tras una tercera partida (puesto 1). Primera partida real el 26/12: ver los arreglos en `docs/tft.md`, por confirmar en la siguiente. Decidido por el usuario: **apagada por defecto**, con aviso y casilla en Ajustes › General (`config.tft`), porque Riot no permite sus consejos en directo. Lo aprendido de la élite (`%APPDATA%\TFT Coach\pro`) no va en el instalador: sin él, el coach usa solo las reglas.
+- 30/12, **«Próxima selección» en grande** (petición del usuario), sin publicar: tarjeta en el centro de Inicio con tu campeón y tu baneo; «Últimas partidas» pasa a la columna izquierda.
+  - Dos modos en cada uno: solo preseleccionar o también bloquear (`autoLock`), y solo seleccionar el baneo o también bloquearlo (`banLock`, nuevo, activado por defecto como hasta ahora). Vale también para el baneo automático y las listas por línea.
+  - En «solo seleccionar», la app cambia el marcado si un compañero lo banea o lo quiere, y no toca nada si marcas otro a mano. Probado con un cliente simulado, no en una selección real.

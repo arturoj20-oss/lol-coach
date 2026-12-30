@@ -22,14 +22,13 @@ App.register('home', {
     setHtml(el, html`<div class="home">
       <div class="home-left">
         <div class="card profile-card" id="homeProfile"></div>
-        <div class="card client-card"><div id="homeClient"></div><div id="homeQuick"></div></div>
+        <div class="card client-card"><div id="homeClient"></div></div>
+        <div class="card" id="homeRecent"></div>
       </div>
       <div class="home-right">
+        <div class="card next-card" id="homeQuick"></div>
         <div class="card lp-card" id="homeLp"></div>
-        <div class="home-row">
-          <div class="card" id="homeRecent"></div>
-          <div class="card" id="homeChamps"></div>
-        </div>
+        <div class="card" id="homeChamps"></div>
       </div>
     </div>`);
 
@@ -47,6 +46,13 @@ App.register('home', {
         window.api.setConfig({ ban: { id, name: Dd.champName(id) } });
         App.toast(`${Dd.champName(id)} será tu baneo`, 'ok');
       }
+      if (a.dataset.act === 'quickPick') {
+        const id = +a.dataset.id;
+        window.api.setConfig({ pick: { id, name: Dd.champName(id) } });
+      }
+      // El retrato abre el buscador de su campeon
+      if (a.dataset.act === 'openPicker') $('input', this.quick[a.dataset.kind].el).focus();
+      if (a.dataset.act === 'lockMode') window.api.setConfig({ [a.dataset.k]: a.dataset.v === '1' });
       if (a.dataset.act === 'champHistory') { App.views.history?.setFilter?.({ champ: +a.dataset.id }); App.go('history'); }
       if (a.dataset.act === 'invite' || a.dataset.act === 'search') {
         a.disabled = true;
@@ -85,6 +91,7 @@ App.register('home', {
     if (channel === 'config') this.applyQuick();
     if (channel === 'recs') return this.renderCounterBans();
     if (channel === 'champions') { this.quick.pick.refresh(); this.quick.ban.refresh(); }
+    if (channel === 'champions' || channel === 'profile') this.renderNext();
     if (channel !== 'config') { this.renderProfile(); this.renderLp(); this.renderRecent(); this.renderChamps(); }
   },
 
@@ -92,7 +99,8 @@ App.register('home', {
     this.renderProfile(); this.renderClient(); this.applyQuick(); this.renderLp(); this.renderRecent(); this.renderChamps();
   },
 
-  // Pick, baneo y rol de la proxima seleccion (se construyen una vez para no perder el foco)
+  // Proxima seleccion: campeon, baneo y que hace la app con cada uno. Los controles se construyen una
+  // vez para no perder el foco; lo que cambia lo pinta renderNext
   buildQuick() {
     const box = $('#homeQuick');
     const owned = () => {
@@ -100,29 +108,46 @@ App.register('home', {
       return (App.data.champions?.all || []).filter(c => ids.has(c.id));
     };
     const all = () => App.data.champions?.all || [];
-    const pick = ChampPicker({ source: owned, label: 'Campeón preseleccionado', onChange: v => window.api.setConfig({ pick: v }) });
-    const ban = ChampPicker({ source: all, label: 'Campeón a banear', onChange: v => window.api.setConfig({ ban: v }) });
-    setHtml(box, html`<div class="sep"></div>
-      <h3 class="quick-title">Próxima selección</h3>
-      <div class="quick">
-        <div class="field"><span class="label" data-tip="Solo se marca si te toca tu posición principal (o en colas sin posiciones, como ARAM)">Preseleccionar · solo en tu posición principal</span><div data-slot="pick"></div></div>
-        <div class="counter-bans" id="homeCounterBans"></div>
-        <label class="check"><input type="checkbox" data-k="autoLock"><span>Bloquear automáticamente</span></label>
-        <label class="check" data-tip="Analiza tu campeón, los de tu equipo y el meta. Marca el mejor baneo y lo confirma a los 10 s: si marcas otro en el cliente, no toca nada"><input type="checkbox" data-k="autoBan"><span>Banear automáticamente el mejor</span></label>
-        <label class="check" data-tip="Consejo de baneo al entrar en la selección, de pick al acabar los baneos y plan al final, sin pulsar nada"><input type="checkbox" data-k="autoDraftCoach"><span>Coach IA automático en la selección</span></label>
-        <div class="field"><span class="label" data-tip="Si tienes baneos por línea (Ajustes › Selección de campeones), van antes. Con el baneo automático, los dos quedan de reserva">Banear</span><div data-slot="ban"></div></div>
-        <div class="field"><span class="label">Rol</span>
+    const pick = ChampPicker({ source: owned, placeholder: 'Buscar campeón...', label: 'Campeón preseleccionado', onChange: v => window.api.setConfig({ pick: v }) });
+    const ban = ChampPicker({ source: all, placeholder: 'Buscar campeón...', label: 'Campeón a banear', onChange: v => window.api.setConfig({ ban: v }) });
+    const mode = (key, label, off, on) => html`<div class="seg next-mode" role="group" aria-label="${label}">
+      <button type="button" data-act="lockMode" data-k="${key}" data-v="0">${off}</button>
+      <button type="button" data-act="lockMode" data-k="${key}" data-v="1">${on}</button></div>`;
+    setHtml(box, html`<div class="card-head"><h2>Próxima selección</h2><span class="spacer"></span>
+        <label class="switch" data-tip="Consejo de baneo al entrar en la selección, de pick al acabar los baneos y plan al final, sin pulsar nada"><input type="checkbox" data-k="autoDraftCoach"><span>Coach IA automático</span></label>
+        <label class="next-role"><span class="label" data-tip="Para los baneos recomendados y las builds">Rol</span>
           <select class="select" data-k="role" aria-label="Rol">
             ${['', 'top', 'jungle', 'mid', 'adc', 'support'].map(r => html`<option value="${r}">${r ? roleName(r) : 'Automático (el asignado)'}</option>`)}
-          </select></div>
-      </div>`);
+          </select></label></div>
+      <div class="next">
+        <section class="next-side next-pick" aria-labelledby="nextPickTitle">
+          <div data-art="pick"></div>
+          <div class="next-body">
+            <h3 id="nextPickTitle">Tu campeón</h3>
+            <div data-slot="pick"></div>
+            ${mode('autoLock', 'Qué hacer con tu campeón', 'Solo preseleccionar', 'Preseleccionar y bloquear')}
+            <p class="next-hint" data-hint="pick"></p>
+            <div class="next-chips" id="homeQuickPicks"></div>
+          </div>
+        </section>
+        <section class="next-side next-ban" aria-labelledby="nextBanTitle">
+          <div data-art="ban"></div>
+          <div class="next-body">
+            <h3 id="nextBanTitle">Tu baneo</h3>
+            <div data-slot="ban"></div>
+            ${mode('banLock', 'Qué hacer con tu baneo', 'Solo seleccionar', 'Seleccionar y bloquear')}
+            <label class="switch" data-tip="Analiza tu campeón, los de tu equipo y el meta. Si marcas otro en el cliente, no toca nada. El baneo de arriba queda de reserva"><input type="checkbox" data-k="autoBan"><span>Elegir el mejor por mí</span></label>
+            <p class="next-hint" data-hint="ban"></p>
+            <div class="next-chips" id="homeCounterBans"></div>
+          </div>
+        </section>
+      </div>
+`);
     $('[data-slot="pick"]', box).replaceWith(pick.el);
     $('[data-slot="ban"]', box).replaceWith(ban.el);
     box.addEventListener('change', e => {
       const k = e.target.dataset.k;
-      if (k === 'autoDraftCoach') window.api.setConfig({ autoDraftCoach: e.target.checked });
-      if (k === 'autoBan') window.api.setConfig({ autoBan: e.target.checked });
-      if (k === 'autoLock') window.api.setConfig({ autoLock: e.target.checked });
+      if (k === 'autoDraftCoach' || k === 'autoBan') window.api.setConfig({ [k]: e.target.checked });
       if (k === 'role') window.api.setConfig({ role: e.target.value });
     });
     this.quick = { pick, ban, wrap: box };
@@ -131,16 +156,51 @@ App.register('home', {
   applyQuick() {
     const c = App.data.config;
     if (!c || !this.quick) return;
-    this.quick.pick.set(c.pick);
-    this.quick.ban.set(c.ban);
-    $('[data-k="autoLock"]', this.quick.wrap).checked = !!c.autoLock;
-    $('[data-k="autoBan"]', this.quick.wrap).checked = !!c.autoBan;
+    const { pick, ban, wrap } = this.quick;
+    pick.set(c.pick);
+    ban.set(c.ban);
+    $('[data-k="autoBan"]', wrap).checked = !!c.autoBan;
     // Sin elegir nada, el valor por defecto depende de como se llame a la IA (coach.status)
     const ai = App.data.state?.ai || {};
-    const auto = $('[data-k="autoDraftCoach"]', this.quick.wrap);
+    const auto = $('[data-k="autoDraftCoach"]', wrap);
     auto.checked = !!(c.autoDraftCoach ?? ai.autoDraft) && !!ai.ready;
     auto.disabled = !ai.ready;
-    $('[data-k="role"]', this.quick.wrap).value = c.role || '';
+    $('select[data-k="role"]', wrap).value = c.role || '';
+    this.renderNext();
+  },
+
+  // Retratos, modo elegido, que va a hacer la app y campeones a un clic
+  renderNext() {
+    const c = App.data.config;
+    if (!c || !this.quick) return;
+    const { wrap } = this.quick;
+    const locks = { autoLock: !!c.autoLock, banLock: c.banLock !== false };
+    for (const b of $$('[data-act="lockMode"]', wrap)) {
+      const on = locks[b.dataset.k] === (b.dataset.v === '1');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+    }
+    for (const kind of ['pick', 'ban']) {
+      const id = c[kind]?.id;
+      const auto = kind === 'ban' && c.autoBan;
+      setHtml($(`[data-art="${kind}"]`, wrap), html`<button type="button" class="next-art" data-act="openPicker" data-kind="${kind}" aria-label="${kind === 'pick' ? 'Cambiar tu campeón' : 'Cambiar tu baneo'}">
+        ${id ? html`${Dd.champLoading(id) ? html`<img src="${Dd.champLoading(id)}" alt="" data-hide-on-error>` : ''}<span class="next-name">${auto ? html`<small>Reserva</small>` : ''}${c[kind].name}</span>`
+             : html`<span class="next-empty">${auto ? 'Automático' : 'Elegir'}</span>`}</button>`);
+    }
+    $('[data-hint="pick"]', wrap).textContent = !c.pick?.id ? 'Sin campeón, la app no marca nada.'
+      : `${locks.autoLock ? 'Lo marca y lo bloquea en tu turno.' : 'Lo marca y tú lo bloqueas.'} Solo si te toca tu posición principal.`;
+    const lists = Object.values(c.banLists || {}).some(l => l?.length);
+    $('[data-hint="ban"]', wrap).textContent = c.autoBan
+      ? `La app elige el mejor en tu turno ${locks.banLock ? 'y lo banea a los 10 s' : 'y tú lo confirmas'}. ${c.ban?.id ? `${c.ban.name} queda de reserva.` : ''}`
+      : !c.ban?.id && !lists ? 'Sin campeón, la app no banea.'
+      : `${locks.banLock ? 'Lo marca y lo banea en tu turno.' : 'Lo marca en tu turno y tú lo confirmas.'}${lists ? ' Antes van tus baneos por línea de Ajustes.' : ''}`;
+    // Tus campeones mas jugados, para cambiar con un clic
+    const own = new Set(App.data.champions?.owned || []);
+    const top = [...(App.data.profile?.champions || [])].filter(x => !own.size || own.has(x.championId)).sort((a, b) => b.games - a.games).slice(0, 5);
+    setHtml($('#homeQuickPicks'), top.length ? html`<div class="cb-title">Tus más jugados</div>
+      <div class="cb-list">${top.map(x => html`<button type="button" class="cb-btn cb-pick ${x.championId === c.pick?.id ? 'on' : ''}" data-act="quickPick" data-id="${x.championId}" aria-pressed="${x.championId === c.pick?.id}"
+        data-tip-title="${Dd.champName(x.championId)}" data-tip="${x.games} ${x.games === 1 ? 'partida' : 'partidas'} · ${fmt.pct(x.wins / x.games)} de victorias\nClic para preseleccionarlo">
+        ${icon('champ', x.championId, { size: 36, tip: false })}<span class="cb-val num">${fmt.pct(x.wins / x.games)}</span></button>`)}</div>` : '');
     this.renderCounterBans();
   },
 
@@ -151,12 +211,11 @@ App.register('home', {
     if (!box) return;
     if (!App.data.config?.pick?.id || !row) return setHtml(box, '');
     const ban = App.data.config?.ban?.id;
-    setHtml(box, html`<div class="cb-title">Baneos que le hacen counter</div>
-      ${row.items?.length ? html`<div class="cb-list">${row.items.map(i => html`
+    setHtml(box, html`<div class="cb-title">${`Los que peor le van a ${App.data.config.pick.name}`}</div>
+      ${row.items?.length ? html`<div class="cb-list" data-tip="${row.title.replace(/:$/, '')}">${row.items.map(i => html`
         <button type="button" class="cb-btn ${i.id === ban ? 'on' : ''}" data-act="counterBan" data-id="${i.id}" aria-pressed="${i.id === ban}"
           data-tip-title="${i.name}" data-tip="${i.tip || ''}\nClic para banearlo">
-          ${icon('champ', i.id, { size: 32, tip: false })}<span class="cb-val num">${i.text}</span></button>`)}</div>
-        <div class="cb-sub muted">${row.title.replace(/:$/, '')}</div>`
+          ${icon('champ', i.id, { size: 36, tip: false })}<span class="cb-val num">${i.text}</span></button>`)}</div>`
       : html`<div class="cb-sub muted">${row.empty}</div>`}`);
   },
 

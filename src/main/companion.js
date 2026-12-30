@@ -294,7 +294,7 @@ class Companion extends EventEmitter {
     const me = d.myChampionId || (this.champSelect.pickAllowed(position) && pick?.id) || 0;
     this.bans.update(me, ROLE_FROM_POSITION[position], d.allies.filter(a => !a.isMe));
     // Los baneos e intenciones cambian sin que cambie la lista
-    const sig = JSON.stringify([d.bans, d.allies.map(a => a.championId), d.enemies.map(e => e.championId), me, d.myBanDone, this.config.get().autoBan]);
+    const sig = JSON.stringify([d.bans, d.allies.map(a => a.championId), d.enemies.map(e => e.championId), me, d.myBanDone, this.config.get().autoBan, this.config.get().banLock]);
     if (sig !== this.bansSig || !this.recommender.rows.best) { this.bansSig = sig; this.banMe = me; this.showBestBans(); }
   }
 
@@ -304,7 +304,7 @@ class Companion extends EventEmitter {
     const out = new Set([this.banMe, ...d.bans.ally, ...d.bans.enemy, ...d.allies.map(a => a.championId), ...d.enemies.map(e => e.championId)]);
     const items = this.bans.list.filter(b => !out.has(b.id)).slice(0, 3).map((b, i) => ({ id: b.id, name: b.name, text: `${i + 1}.º`, tip: b.why }));
     const auto = this.config.get().autoBan && !d.myBanDone;
-    this.recommender.setBest(items, auto ? this.champSelect.manualBan?.id || items[0]?.id || null : null);
+    this.recommender.setBest(items, auto ? this.champSelect.manualBan?.id || items[0]?.id || null : null, this.config.get().banLock);
   }
 
   // Campeon que va a banear la app sola, para que el coach no proponga otro
